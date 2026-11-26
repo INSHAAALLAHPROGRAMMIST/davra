@@ -106,10 +106,6 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_FORGET_HINTS = 45;
     private static final int ID_COMPACT_MODE = 46;
     private static final int ID_FORK_HIDDEN = 100;
-    private static final int ID_FORK_QUESTION = 101;
-    private static final int ID_FORK_FAQ = 102;
-    private static final int ID_FORK_FEATURES = 103;
-    private static final int ID_FORK_POLICY = 104;
     private static final int ID_FORK_GROUPS = 106;
     private static final int ID_FORK_CLOSE = 107;
 
@@ -156,13 +152,6 @@ public class DebugSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_FORK_CLOSE, getString(R.string.ForkClose)).accent());
         items.add(UItem.asButton(ID_FORK_GROUPS, getString(R.string.ForkGroups)).accent());
         items.add(UItem.asButton(ID_FORK_HIDDEN, getString(R.string.ForkHidden)).accent());
-        items.add(UItem.asShadow(null));
-
-        items.add(UItem.asHeader(getString(R.string.SettingsHelp)));
-        items.add(UItem.asButton(ID_FORK_QUESTION, getString(R.string.AskAQuestion)));
-        items.add(UItem.asButton(ID_FORK_FAQ, getString(R.string.TelegramFAQ)));
-        items.add(UItem.asButton(ID_FORK_FEATURES, getString(R.string.TelegramFeatures)));
-        items.add(UItem.asButton(ID_FORK_POLICY, getString(R.string.PrivacyPolicy)));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Contacts and chats"));
@@ -275,18 +264,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_FORK_GROUPS:
                 presentFragment(new org.telegram.fork.ui.AccountGroupsActivity());
-                break;
-            case ID_FORK_QUESTION:
-                showDialog(org.telegram.ui.Components.AlertsCreator.createSupportAlert(this, getResourceProvider()));
-                break;
-            case ID_FORK_FAQ:
-                org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), getString(R.string.TelegramFaqUrl));
-                break;
-            case ID_FORK_FEATURES:
-                org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), getString(R.string.TelegramFeaturesUrl));
-                break;
-            case ID_FORK_POLICY:
-                org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), getString(R.string.PrivacyPolicyUrl));
                 break;
             case ID_IMPORT_CONTACTS:
                 getUserConfig().syncContacts = true;

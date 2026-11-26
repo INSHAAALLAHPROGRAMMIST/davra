@@ -4,8 +4,8 @@ package org.telegram.fork;
 public final class ForkConfig {
 
     /**
-     * Gift offers and help links are not shown on the settings and profile pages. Premium behaves as in the official
-     * app; it sits with Stars and Business behind one settings row. Receiving gifts and paid messages keeps working.
+     * Gift offers are not shown on the settings and profile pages. Premium behaves as in the official app; it sits
+     * with Stars and Business behind one settings row. Receiving gifts and paid messages keeps working.
      */
     public static final boolean HIDE_UNUSED = true;
 
