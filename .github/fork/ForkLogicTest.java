@@ -160,13 +160,6 @@ public class ForkLogicTest {
         return current;
     }
 
-    private static CloseBook.Current named(String name, int date) {
-        CloseBook.Current current = new CloseBook.Current();
-        current.name = name;
-        current.nameDate = date;
-        return current;
-    }
-
     private static void closeNews() {
         Memory store = new Memory();
         CloseBook book = new CloseBook(store, 10L);
