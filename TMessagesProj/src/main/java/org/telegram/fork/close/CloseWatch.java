@@ -12,6 +12,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
@@ -38,10 +39,12 @@ import java.util.Set;
  */
 public final class CloseWatch {
 
-    /** A little under the period of the background check, so that every run of it asks again. */
-    private static final long FRESH_MS = 150 * 60 * 1000L;
+    /** The longest wait before asking again about someone who has not answered yet. */
     private static final long RETRY_MS = 5 * 60 * 1000L;
-    private static final long FORCED_MS = 30 * 60 * 1000L;
+    /** The shortest wait between two looks at a person, whoever asks for it. */
+    private static final long SOON_MS = 60 * 1000L;
+    /** How often it is looked whether somebody's turn has come, while the process is awake. */
+    private static final long TICK_MS = 20 * 1000L;
     /** The pause between two people, so that a long list is not asked about at once. */
     private static final long STEP_MS = 1500L;
     /** An answer that has not come after this long is not waited for. */
@@ -59,6 +62,8 @@ public final class CloseWatch {
         Shown shown;
         long asked;
         boolean refused;
+        /** A signal arrived too soon after a look and waits for its turn. */
+        boolean signalled;
     }
 
     /** How one close person stands now. */
@@ -83,6 +88,8 @@ public final class CloseWatch {
     }
 
     private static final Map<String, Seen> seen = new HashMap<>();
+    /** When the last answer came, by the user id of the account. */
+    private static final Map<Long, Long> answered = new HashMap<>();
     /** People asked about and not yet answered for, and until when that is worth waiting. */
     private static int waiting;
     private static long waitingUntil;
@@ -103,6 +110,12 @@ public final class CloseWatch {
         return new CloseBook(ForkStore.get(), ForkAccounts.userId(account));
     }
 
+    /** When somebody of this account was last looked at, in milliseconds, 0 if not since the app started. */
+    public static long lastLook(int account) {
+        Long at = answered.get(ForkAccounts.userId(account));
+        return at != null ? at : 0;
+    }
+
     public static boolean hasPeople(int account) {
         return ForkAccounts.userId(account) != 0 && !book(account).people().isEmpty();
     }
@@ -115,25 +128,88 @@ public final class CloseWatch {
         return user != null && !user.bot && !user.self && !user.deleted && !UserObject.isService(user.id);
     }
 
-    /** Asks the server about the people whose state is old; {@code force} when the owner opens the screen. */
-    public static void refresh(int account, boolean force) {
+    /** The time between two looks at a person, from the chosen period and the number of people watched. */
+    static long pace() {
+        int people = 0;
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (ForkAccounts.isListed(a)) {
+                people += book(a).people().size();
+            }
+        }
+        return CloseBook.pace(new CloseBook(ForkStore.get(), 0).period(), people);
+    }
+
+    private static final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (CloseJobService.wants(a)) {
+                    refresh(a, false);
+                }
+            }
+            AndroidUtilities.runOnUIThread(this, TICK_MS);
+        }
+    };
+
+    /** Looks at the people in their turn for as long as the process is awake, in the background too. */
+    public static void startClock() {
+        AndroidUtilities.cancelRunOnUIThread(tick);
+        AndroidUtilities.runOnUIThread(tick, TICK_MS);
+    }
+
+    /**
+     * The server has just told that something about a person changed: they are looked at now, not in their turn. It
+     * tells this about new stories, names, usernames and photos, as long as the app is connected. May be called from
+     * any thread.
+     */
+    public static void signal(int account, long personId) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!ForkAccounts.isListed(account) || !book(account).people().contains(personId)) {
+                return;
+            }
+            Seen entry = seen.get(key(account, personId));
+            long early = entry == null ? 0 : entry.asked + SOON_MS - System.currentTimeMillis();
+            if (early <= 0) {
+                look(account, Collections.singletonList(personId), SOON_MS);
+            } else if (!entry.signalled) {
+                entry.signalled = true;
+                AndroidUtilities.runOnUIThread(() -> {
+                    entry.signalled = false;
+                    signal(account, personId);
+                }, early + 100);
+            }
+        });
+    }
+
+    /**
+     * Asks the server about the people whose turn has come; {@code now} when the owner opens the screen or asks for
+     * it, which waits only a minute since the last look.
+     *
+     * @return how many people are being asked about.
+     */
+    public static int refresh(int account, boolean now) {
+        return look(account, book(account).people(), now ? SOON_MS : pace());
+    }
+
+    private static int look(int account, List<Long> people, long pause) {
         long now = System.currentTimeMillis();
         List<Long> due = new ArrayList<>();
-        for (long personId : book(account).people()) {
+        for (long personId : people) {
             String key = key(account, personId);
             Seen entry = seen.get(key);
             if (entry == null) {
                 seen.put(key, entry = new Seen());
             }
-            long wait = entry.shown == null ? RETRY_MS : force ? FORCED_MS : FRESH_MS;
+            long wait = entry.shown == null ? Math.min(RETRY_MS, pause) : pause;
             if (entry.asked == 0 || now - entry.asked >= wait) {
                 entry.asked = now;
                 due.add(personId);
             }
         }
         if (due.isEmpty()) {
-            return;
+            return 0;
         }
+        ConnectionsManager.getInstance(account).resumeNetworkMaybe();
         if (!busy()) {
             waiting = 0;
         }
@@ -160,6 +236,7 @@ public final class CloseWatch {
                 ask(account, due, wrote);
             });
         });
+        return due.size();
     }
 
     private static void ask(int account, List<Long> due, Set<Long> wrote) {
@@ -212,6 +289,7 @@ public final class CloseWatch {
             return;
         }
         entry.shown = shown;
+        answered.put(ForkAccounts.userId(account), System.currentTimeMillis());
         // the first look only remembers the state; later ones announce what is new
         CloseNotifier.announce(account, user, shown);
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newSuggestionsAvailable);

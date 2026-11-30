@@ -165,6 +165,35 @@ public final class CloseBook {
         store.put(prefix + "muted", null);
     }
 
+    /** The choices for how often to look, in minutes. */
+    public static final int[] PERIODS = {1, 2, 5, 10, 30, 60, 180};
+    private static final int USUAL_PERIOD = 10;
+    /** At most one question to the server in this long on average, however many people there are. */
+    private static final long PER_PERSON_MS = 6000L;
+
+    /** The chosen minutes between two looks at a person; one choice for the whole device. */
+    public int period() {
+        int chosen = parse(store.get("close.period"));
+        for (int period : PERIODS) {
+            if (period == chosen) {
+                return chosen;
+            }
+        }
+        return USUAL_PERIOD;
+    }
+
+    public void setPeriod(int minutes) {
+        store.put("close.period", Integer.toString(minutes));
+    }
+
+    /**
+     * The real time between two looks: the chosen one, stretched when so many people are watched (over all accounts)
+     * that the server would be asked too often, as it limits and watches apps that ask a lot.
+     */
+    public static long pace(int minutes, int people) {
+        return Math.max(minutes * 60_000L, people * PER_PERSON_MS);
+    }
+
     /** Notifications about news, on until switched off. */
     public boolean notifies() {
         return !"0".equals(store.get(prefix + "notify"));

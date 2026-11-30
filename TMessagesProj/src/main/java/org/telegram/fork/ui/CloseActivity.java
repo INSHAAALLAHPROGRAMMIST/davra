@@ -6,6 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.view.ViewCompat;
@@ -31,6 +32,7 @@ import org.telegram.ui.ProfileActivity;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,7 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
     private static final int ID_ADD = 1;
     private static final int ID_UNLOCK = 2;
     private static final int ID_NOTIFY = 3;
+    private static final int ID_CHECK = 4;
     /** Row ids are {@code (person index + 1) * 100 + what the row does}. */
     private static final int SEEN = 3;
     private static final int MORE = 4;
@@ -163,6 +166,13 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
     }
 
     @Override
+    public void onParentTabAppear() {
+        // the PIN door may have shut since the page was last on screen
+        refresh();
+        CloseWatch.refresh(currentAccount, true);
+    }
+
+    @Override
     public void onParentScrollToTop() {
         if (listView != null) {
             listView.smoothScrollToPosition(0);
@@ -185,6 +195,13 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         }
         CloseBook book = CloseWatch.book(currentAccount);
         shown.addAll(book.people());
+        if (!shown.isEmpty()) {
+            long at = CloseWatch.lastLook(currentAccount);
+            items.add(UItem.asButton(ID_CHECK, getString(R.string.ForkCloseCheckNow), at == 0 ? ""
+                    : LocaleController.formatString(R.string.ForkCloseCheckedAt,
+                    LocaleController.getInstance().getFormatterDay().format(new Date(at)))).accent());
+            items.add(UItem.asShadow(null));
+        }
         // those who wait for something get a card each, the others one line below
         List<UItem> quiet = new ArrayList<>();
         for (int i = 0; i < shown.size(); i++) {
@@ -292,6 +309,13 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         }
         if (item.id == ID_ADD) {
             presentFragment(new ClosePickActivity());
+            return;
+        }
+        if (item.id == ID_CHECK) {
+            int asked = CloseWatch.refresh(currentAccount, true);
+            Toast.makeText(getParentActivity(),
+                    getString(asked > 0 ? R.string.ForkCloseChecking : R.string.ForkCloseJustChecked),
+                    Toast.LENGTH_SHORT).show();
             return;
         }
         if (item.id == ID_NOTIFY) {

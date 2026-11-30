@@ -160,6 +160,13 @@ public class ForkLogicTest {
         return current;
     }
 
+    private static CloseBook.Current named(String name, int date) {
+        CloseBook.Current current = new CloseBook.Current();
+        current.name = name;
+        current.nameDate = date;
+        return current;
+    }
+
     private static void closeNews() {
         Memory store = new Memory();
         CloseBook book = new CloseBook(store, 10L);
@@ -217,6 +224,15 @@ public class ForkLogicTest {
         book.setAnnounces(CloseBook.News.ABOUT, true);
         check(book.announces(CloseBook.News.ABOUT) && !book.announces(CloseBook.News.MUSIC), "one back");
         book.setAnnounces(CloseBook.News.MUSIC, true);
+
+        check(book.period() == 10, "ten minutes at first");
+        book.setPeriod(1);
+        check(new CloseBook(store, 11L).period() == 1, "one choice for all accounts");
+        book.setPeriod(7);
+        check(book.period() == 10, "only the offered choices");
+        check(CloseBook.pace(1, 3) == 60_000L, "few people: as chosen");
+        check(CloseBook.pace(1, 50) == 300_000L, "many people stretch it");
+        check(CloseBook.pace(30, 50) == 1_800_000L, "a long one stays");
 
         check(book.news(3L, named(null, 0)).isEmpty(), "baseline without a name");
         check(book.news(3L, named("Ali Valiyev", 0)).isEmpty(), "the first name read is no news");

@@ -7,6 +7,7 @@ import android.view.View;
 import org.telegram.fork.close.CloseBook;
 import org.telegram.fork.close.CloseJobService;
 import org.telegram.fork.close.CloseWatch;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -19,6 +20,7 @@ public class CloseNotifyActivity extends ForkFragment {
     private static final int ID_ON = 1;
     private static final int ID_STYLE = 10;
     private static final int ID_KIND = 20;
+    private static final int ID_PERIOD = 40;
 
     @Override
     protected boolean requiresPin() {
@@ -38,6 +40,14 @@ public class CloseNotifyActivity extends ForkFragment {
         if (!book.notifies()) {
             return;
         }
+        items.add(UItem.asHeader(getString(R.string.ForkClosePeriod)));
+        for (int i = 0; i < CloseBook.PERIODS.length; i++) {
+            int minutes = CloseBook.PERIODS[i];
+            CharSequence text = minutes < 60 ? LocaleController.formatString(R.string.ForkCloseMinutes, minutes)
+                    : LocaleController.formatString(R.string.ForkCloseHours, minutes / 60);
+            items.add(UItem.asRadio(ID_PERIOD + i, text).setChecked(book.period() == minutes));
+        }
+        items.add(UItem.asShadow(getString(R.string.ForkClosePeriodInfo)));
         items.add(UItem.asHeader(getString(R.string.ForkCloseStyle)));
         for (CloseBook.Style style : CloseBook.Style.values()) {
             items.add(UItem.asRadio(ID_STYLE + style.ordinal(), getString(text(style))).setChecked(book.style() == style));
@@ -87,6 +97,9 @@ public class CloseNotifyActivity extends ForkFragment {
         CloseBook.News[] kinds = CloseBook.News.values();
         if (item.id == ID_ON) {
             book.setNotifies(!book.notifies());
+            CloseJobService.schedule();
+        } else if (item.id >= ID_PERIOD && item.id < ID_PERIOD + CloseBook.PERIODS.length) {
+            book.setPeriod(CloseBook.PERIODS[item.id - ID_PERIOD]);
             CloseJobService.schedule();
         } else if (item.id >= ID_STYLE && item.id < ID_STYLE + styles.length) {
             book.setStyle(styles[item.id - ID_STYLE]);

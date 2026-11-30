@@ -271,6 +271,7 @@ public class ApplicationLoader extends Application {
             FileLog.d("app initied");
         }
         org.telegram.fork.close.CloseJobService.schedule();
+        org.telegram.fork.close.CloseWatch.startClock();
 
         MediaController.getInstance();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account

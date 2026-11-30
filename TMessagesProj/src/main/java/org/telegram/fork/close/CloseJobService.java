@@ -16,44 +16,60 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 
 /**
- * The look at the close people while the app is not open: Android runs it every few hours, when there is a network,
- * and may delay it to save the battery.
+ * The look at the close people while the app is not open: Android runs it after the chosen time, when there is a
+ * network, and delays it to save the battery, the longer the telephone sleeps.
  */
 public class CloseJobService extends JobService {
 
-    private static final int JOB_ID = 730201;
-    private static final long PERIOD_MS = 3 * 60 * 60 * 1000L;
+    /**
+     * Android repeats a job no oftener than every quarter of an hour, so each run plans the next one itself. The two
+     * ids take turns: planning the id that is running would stop it.
+     */
+    private static final int FIRST_ID = 730201;
+    private static final int SECOND_ID = 730202;
     private static final long TICK_MS = 4000L;
     private static final long LIMIT_MS = 5 * 60 * 1000L;
 
     private Runnable tick;
 
-    /** Plans the periodic look while some listed account wants notifications about someone, else drops the plan. */
+    /** Plans the next look while some listed account wants notifications about someone, else drops the plan. */
     public static void schedule() {
         try {
-            Context context = ApplicationLoader.applicationContext;
-            JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            JobScheduler scheduler = scheduler();
             if (!wanted()) {
-                scheduler.cancel(JOB_ID);
+                scheduler.cancel(FIRST_ID);
+                scheduler.cancel(SECOND_ID);
                 return;
             }
+            long wait = CloseWatch.pace();
             for (JobInfo job : scheduler.getAllPendingJobs()) {
-                if (job.getId() == JOB_ID) {
-                    // planning it again would start its period anew
+                if ((job.getId() == FIRST_ID || job.getId() == SECOND_ID) && job.getMinLatencyMillis() == wait) {
+                    // planning it again would start its wait anew
                     return;
                 }
             }
-            scheduler.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, CloseJobService.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(PERIOD_MS)
-                    .setPersisted(true)
-                    .build());
+            scheduler.cancel(FIRST_ID);
+            scheduler.cancel(SECOND_ID);
+            plan(scheduler, FIRST_ID, wait);
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
-    private static boolean wants(int account) {
+    private static JobScheduler scheduler() {
+        return (JobScheduler) ApplicationLoader.applicationContext.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+    }
+
+    private static void plan(JobScheduler scheduler, int id, long wait) {
+        scheduler.schedule(new JobInfo.Builder(id,
+                new ComponentName(ApplicationLoader.applicationContext, CloseJobService.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setMinimumLatency(wait)
+                .setPersisted(true)
+                .build());
+    }
+
+    static boolean wants(int account) {
         return ForkAccounts.isListed(account) && CloseWatch.hasPeople(account) && CloseWatch.book(account).notifies();
     }
 
@@ -69,17 +85,21 @@ public class CloseJobService extends JobService {
     @Override
     public boolean onStartJob(JobParameters params) {
         ApplicationLoader.postInitApplication();
-        boolean any = false;
+        if (!wanted()) {
+            schedule();
+            return false;
+        }
+        try {
+            // first of all, so that the chain goes on even if this run is cut short
+            plan(scheduler(), params.getJobId() == FIRST_ID ? SECOND_ID : FIRST_ID, CloseWatch.pace());
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (wants(a)) {
-                any = true;
                 ConnectionsManager.getInstance(a).resumeNetworkMaybe();
                 CloseWatch.refresh(a, false);
             }
-        }
-        if (!any) {
-            schedule();
-            return false;
         }
         long until = SystemClock.elapsedRealtime() + LIMIT_MS;
         tick = new Runnable() {
