@@ -10,7 +10,7 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
 
 ## Farqlari
 
-- **Yaqinlarim:** özingiz tanlagan insonlarning hozir körsatayotgan yangiliklari, javobsiz xabar va tuğilgan kun eslatmasi, PIN ortidagi şaxsiy daftar. Faqat sizni kontaktiga saqlagan yoki sizga yozgan inson uçun; öçirilgan yoki yaşirilgan narsalar kuzatilmaydi.
+- **Yaqinlarim:** pastki menyudagi PIN ortidagi bölim. Özingiz tanlagan insonlarning hozir körsatayotgan yangiliklari (nima va qaçon), şular haqida bildirişnoma, javobsiz xabar va tuğilgan kun eslatmasi, şaxsiy daftar. Faqat sizni kontaktiga saqlagan yoki sizga yozgan inson uçun; öçirilgan yoki yaşirilgan narsalar kuzatilmaydi.
 - **Toza kontent:** GIF va tavsiya stikerlarsiz rejim, begonalardan kelgan stiker va GIF bosilguniça yopiq.
 - 7 tagaça akkaunt: bitta qatorda, öz tartibingizda, guruhlaş va PIN bilan yaşiriş.
 - Ixçam sozlamalar, özbek tili yangi alifboda, öz belgilari.

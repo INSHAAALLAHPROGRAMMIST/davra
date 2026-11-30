@@ -5,8 +5,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.os.Bundle;
 import android.view.View;
 
-import org.telegram.fork.PinGate;
-import org.telegram.fork.close.CloseBook;
+import org.telegram.fork.close.CloseJobService;
+import org.telegram.fork.close.CloseNotifier;
 import org.telegram.fork.close.CloseWatch;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
@@ -33,6 +33,11 @@ public class ClosePersonActivity extends ForkFragment {
 
     public ClosePersonActivity(long personId) {
         this.personId = personId;
+    }
+
+    @Override
+    protected boolean requiresPin() {
+        return true;
     }
 
     @Override
@@ -66,15 +71,9 @@ public class ClosePersonActivity extends ForkFragment {
             notifications.putLong("dialog_id", personId);
             presentFragment(new ProfileNotificationsActivity(notifications));
         } else if (item.id == ID_DIARY) {
-            PinGate.enter(this, () -> presentFragment(new CloseDiaryActivity(personId)));
+            presentFragment(new CloseDiaryActivity(personId));
         } else if (item.id == ID_REMOVE) {
-            CloseBook book = CloseWatch.book(currentAccount);
-            // removing also erases the diary, so a written one is protected like the diary itself
-            if (book.notes(personId).isEmpty() && book.plans(personId).isEmpty()) {
-                confirmRemove();
-            } else {
-                PinGate.enter(this, this::confirmRemove);
-            }
+            confirmRemove();
         }
     }
 
@@ -87,7 +86,9 @@ public class ClosePersonActivity extends ForkFragment {
         builder.setMessage(getString(R.string.ForkCloseRemoveInfo));
         builder.setNegativeButton(getString(R.string.Cancel), null);
         builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
+            CloseNotifier.cancel(currentAccount, personId);
             CloseWatch.book(currentAccount).remove(personId);
+            CloseJobService.schedule();
             getNotificationCenter().postNotificationName(org.telegram.messenger.NotificationCenter.newSuggestionsAvailable);
             finishFragment();
         });

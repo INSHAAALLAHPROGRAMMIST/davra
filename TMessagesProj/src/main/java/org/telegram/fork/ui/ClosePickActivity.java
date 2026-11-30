@@ -4,6 +4,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.view.View;
 
+import org.telegram.fork.close.CloseJobService;
 import org.telegram.fork.close.CloseWatch;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
@@ -19,6 +20,11 @@ public class ClosePickActivity extends ForkFragment {
 
     private final List<TLRPC.User> shown = new ArrayList<>();
     private ArrayList<TLRPC.User> found;
+
+    @Override
+    protected boolean requiresPin() {
+        return true;
+    }
 
     @Override
     public boolean onFragmentCreate() {
@@ -60,6 +66,7 @@ public class ClosePickActivity extends ForkFragment {
         }
         if (CloseWatch.book(currentAccount).add(shown.get(index).id)) {
             CloseWatch.refresh(currentAccount, true);
+            CloseJobService.schedule();
         }
         finishFragment();
     }

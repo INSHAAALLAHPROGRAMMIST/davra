@@ -2947,6 +2947,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 } else if (intent.getAction().equals("org.telegram.messenger.OPEN_ACCOUNT")) {
                     open_settings = 1;
+                } else if (intent.getAction().equals(org.telegram.fork.close.CloseNotifier.ACTION_OPEN)) {
+                    // the screen asks for the PIN itself
+                    open_settings = 40;
                 } else if (intent.getAction().equals("new_dialog")) {
                     open_new_dialog = 1;
                 } else if (intent.getAction().startsWith("com.tmessages.openchat")) {
@@ -3228,6 +3231,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     fragment = new PrivacySettingsActivity();
                 } else if (open_settings == 14) {
                     fragment = new PrivacyControlActivity(ContactsController.PRIVACY_RULES_TYPE_PHONE);
+                } else if (open_settings == 40) {
+                    fragment = new org.telegram.fork.ui.CloseActivity();
                 } else if (open_settings == 15) {
 
                     ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_account.getPassword(), (response, error) -> {

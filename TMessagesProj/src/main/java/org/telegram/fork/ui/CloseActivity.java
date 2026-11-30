@@ -1,29 +1,50 @@
 package org.telegram.fork.ui;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
+
+import androidx.annotation.NonNull;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.fork.PinGate;
 import org.telegram.fork.close.CloseBook;
 import org.telegram.fork.close.CloseWatch;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.Components.ForegroundDetector;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.DialogsActivity;
+import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.ProfileActivity;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** The close people of the current account and what is new with each of them. */
-public class CloseActivity extends ForkFragment implements NotificationCenter.NotificationCenterDelegate {
+/**
+ * The close people of the current account and what is new with each of them. Nothing is listed until the PIN door
+ * is open. Shown as a screen of its own or as a page of the bottom tabs.
+ */
+public class CloseActivity extends ForkFragment implements NotificationCenter.NotificationCenterDelegate,
+        ForegroundDetector.Listener, MainTabsActivity.TabFragmentDelegate {
 
     private static final int ID_ADD = 1;
+    private static final int ID_UNLOCK = 2;
+    private static final int ID_NOTIFY = 3;
     /** Row ids are {@code (person index + 1) * 100 + what the row does}. */
     private static final int SEEN = 3;
     private static final int MORE = 4;
@@ -31,17 +52,29 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
     private static final int CHAT = 20;
     private static final int DIARY = 30;
 
+    private final boolean inTabs;
     private final List<Long> shown = new ArrayList<>();
+    private final Map<String, CloseNewsCell> newsCells = new HashMap<>();
+
+    public CloseActivity() {
+        this(false);
+    }
+
+    public CloseActivity(boolean inTabs) {
+        this.inTabs = inTabs;
+    }
 
     @Override
     public boolean onFragmentCreate() {
         getNotificationCenter().addObserver(this, NotificationCenter.newSuggestionsAvailable);
+        ForegroundDetector.getInstance().addListener(this);
         return super.onFragmentCreate();
     }
 
     @Override
     public void onFragmentDestroy() {
         getNotificationCenter().removeObserver(this, NotificationCenter.newSuggestionsAvailable);
+        ForegroundDetector.getInstance().removeListener(this);
         super.onFragmentDestroy();
     }
 
@@ -53,9 +86,87 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
     }
 
     @Override
+    public void onBecameForeground() {
+        refresh();
+    }
+
+    @Override
+    public void onBecameBackground() {
+        // after the PIN door has shut, so that the list does not stay on a screen that is not resumed again
+        AndroidUtilities.runOnUIThread(this::refresh);
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         CloseWatch.refresh(currentAccount, true);
+    }
+
+    @Override
+    public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
+        super.onTransitionAnimationEnd(isOpen, backward);
+        if (isOpen && !backward && !inTabs && !PinGate.isOpen()) {
+            unlock();
+        }
+    }
+
+    private void unlock() {
+        PinGate.enter(this, () -> {
+            CloseWatch.refresh(currentAccount, true);
+            refresh();
+        });
+    }
+
+    @Override
+    public View createView(Context context) {
+        // the old cells belong to the old context and colours
+        newsCells.clear();
+        View view = super.createView(context);
+        if (inTabs) {
+            simpleActionBar.setBackButtonDrawable(null);
+            ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
+                onInsetsInternal(v, insets);
+                return WindowInsetsCompat.CONSUMED;
+            });
+        }
+        return view;
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        leaveRoomForTabs();
+    }
+
+    @Override
+    public WindowInsetsCompat onInsetsInternal(@NonNull View view, @NonNull WindowInsetsCompat windowInsets) {
+        WindowInsetsCompat result = super.onInsetsInternal(view, windowInsets);
+        leaveRoomForTabs();
+        return result;
+    }
+
+    private void leaveRoomForTabs() {
+        if (inTabs && listView != null) {
+            BaseFragmentSimpleGlass.setListViewParams(listView, mSystemInsets.top, mSystemInsets.bottom,
+                    ActionBar.getCurrentActionBarHeight(), dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
+        }
+    }
+
+    @Override
+    public boolean drawEdgeNavigationBar() {
+        return !inTabs && super.drawEdgeNavigationBar();
+    }
+
+    @Override
+    public boolean canParentTabsSlide(android.view.MotionEvent ev, boolean forward) {
+        return true;
+    }
+
+    @Override
+    public void onParentScrollToTop() {
+        if (listView != null) {
+            listView.smoothScrollToPosition(0);
+        }
     }
 
     @Override
@@ -65,15 +176,21 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        CloseBook book = CloseWatch.book(currentAccount);
         shown.clear();
+        if (!PinGate.isOpen()) {
+            items.add(UItem.asShadow(getString(R.string.ForkCloseLocked)));
+            items.add(UItem.asButton(ID_UNLOCK, getString(R.string.ForkCloseUnlock)).accent());
+            items.add(UItem.asShadow(null));
+            return;
+        }
+        CloseBook book = CloseWatch.book(currentAccount);
         shown.addAll(book.people());
         // those who wait for something get a card each, the others one line below
         List<UItem> quiet = new ArrayList<>();
         for (int i = 0; i < shown.size(); i++) {
             CloseWatch.State state = CloseWatch.state(currentAccount, shown.get(i));
             int base = (i + 1) * 100;
-            if (state.needsAttention() || state.birthdayIn > 0 || PinGate.isOpen() && book.gloomy(state.id)) {
+            if (state.needsAttention() || state.birthdayIn > 0 || book.gloomy(state.id)) {
                 person(items, book, base, state);
             } else {
                 CharSequence note = state.refused ? getString(R.string.ForkCloseNotAllowed)
@@ -91,6 +208,11 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
                     shown.size(), CloseBook.MAX_PEOPLE)).accent());
         }
         items.add(UItem.asShadow(getString(R.string.ForkCloseInfo)));
+        if (!shown.isEmpty()) {
+            items.add(UItem.asButton(ID_NOTIFY, getString(R.string.ForkCloseNotifySettings),
+                    getString(book.notifies() ? R.string.ForkCloseOn : R.string.ForkCloseOff)));
+            items.add(UItem.asShadow(null));
+        }
     }
 
     private static String name(CloseWatch.State state) {
@@ -105,8 +227,8 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         } else if (state.unanswered) {
             items.add(UItem.asButton(chat++, getString(R.string.ForkCloseUnanswered)));
         }
-        for (CloseBook.News news : state.news) {
-            items.add(UItem.asButton(profile++, getString(text(news))));
+        for (CloseBook.Item news : state.news) {
+            items.add(UItem.asCustom(newsCell(state, news), LayoutHelper.WRAP_CONTENT));
         }
         if (state.birthdayIn == 0) {
             items.add(UItem.asButton(chat++, getString(R.string.ForkCloseBirthdayToday)));
@@ -116,16 +238,11 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         if (state.silentDays > 0) {
             items.add(UItem.asButton(chat++, LocaleController.formatString(R.string.ForkCloseSilent, state.silentDays)));
         }
-        // what the owner wrote down is only shown while the PIN door is open
-        if (PinGate.isOpen()) {
-            for (CloseBook.Plan plan : book.duePlans(state.id, CloseWatch.today())) {
-                items.add(UItem.asButton(diary++, LocaleController.formatString(R.string.ForkDiaryPlanDue, plan.text)));
-            }
-            if (book.gloomy(state.id)) {
-                items.add(UItem.asButton(chat++, getString(R.string.ForkDiaryGloomy)));
-            }
-        } else if (state.planDue) {
-            items.add(UItem.asButton(diary, getString(R.string.ForkDiaryHidden)));
+        for (CloseBook.Plan plan : book.duePlans(state.id, CloseWatch.today())) {
+            items.add(UItem.asButton(diary++, LocaleController.formatString(R.string.ForkDiaryPlanDue, plan.text)));
+        }
+        if (book.gloomy(state.id)) {
+            items.add(UItem.asButton(chat++, getString(R.string.ForkDiaryGloomy)));
         }
         if (!state.news.isEmpty()) {
             items.add(UItem.asButton(base + SEEN, getString(R.string.ForkCloseSeen)).accent());
@@ -134,27 +251,51 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         items.add(UItem.asShadow(null));
     }
 
-    private static int text(CloseBook.News news) {
-        switch (news) {
-            case PHOTO:
-                return R.string.ForkCloseNewPhoto;
-            case STORY:
-                return R.string.ForkCloseNewStory;
-            case ABOUT:
-                return R.string.ForkCloseNewAbout;
-            case USERNAME:
-                return R.string.ForkCloseNewUsername;
-            case CHANNEL:
-                return R.string.ForkCloseNewChannel;
-            default:
-                return R.string.ForkCloseNewMusic;
+    /** News only exist once the person has been read, so {@code state.shown} is there. */
+    private CloseNewsCell newsCell(CloseWatch.State state, CloseBook.Item news) {
+        String key = state.id + "." + news.news;
+        CloseNewsCell cell = newsCells.get(key);
+        if (cell == null) {
+            newsCells.put(key, cell = new CloseNewsCell(getContext(), getResourceProvider()));
+        }
+        cell.bind(currentAccount, news, state.shown, state.user);
+        long personId = state.id;
+        CloseWatch.Shown what = state.shown;
+        cell.setOnClickListener(v -> open(personId, news.news, what));
+        return cell;
+    }
+
+    private void open(long personId, CloseBook.News news, CloseWatch.Shown what) {
+        if (news == CloseBook.News.STORY && what.story != null && what.story.media != null) {
+            getOrCreateStoryViewer().open(getContext(), what.story, null);
+            return;
+        }
+        Bundle args = new Bundle();
+        if (news == CloseBook.News.CHANNEL) {
+            args.putLong("chat_id", what.current.channelId);
+            presentFragment(new ChatActivity(args));
+        } else {
+            args.putLong("user_id", personId);
+            presentFragment(new ProfileActivity(args));
         }
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == ID_UNLOCK) {
+            unlock();
+            return;
+        }
+        if (!PinGate.isOpen()) {
+            refresh();
+            return;
+        }
         if (item.id == ID_ADD) {
             presentFragment(new ClosePickActivity());
+            return;
+        }
+        if (item.id == ID_NOTIFY) {
+            presentFragment(new CloseNotifyActivity());
             return;
         }
         int index = item.id / 100 - 1;
@@ -169,7 +310,7 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         } else if (what == MORE) {
             presentFragment(new ClosePersonActivity(personId));
         } else if (what >= DIARY) {
-            PinGate.enter(this, () -> presentFragment(new CloseDiaryActivity(personId)));
+            presentFragment(new CloseDiaryActivity(personId));
         } else {
             Bundle args = new Bundle();
             args.putLong("user_id", personId);

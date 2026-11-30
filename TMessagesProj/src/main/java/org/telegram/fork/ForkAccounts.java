@@ -160,12 +160,14 @@ public final class ForkAccounts {
                 NotificationsController.getInstance(a).hideNotifications();
                 NotificationsController.getInstance(a).showNotifications();
                 NotificationsController.getInstance(a).deleteAllNotificationChannels();
+                org.telegram.fork.close.CloseNotifier.cancelAll(a);
             } else {
                 NotificationsController.getInstance(a).showNotifications();
             }
             // removes the Android account entry of hidden accounts and restores it for visible ones
             org.telegram.messenger.ContactsController.getInstance(a).checkAppAccount();
         }
+        org.telegram.fork.close.CloseJobService.schedule();
         MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
         if (playing != null && isHidden(playing.currentAccount)) {
             MediaController.getInstance().cleanupPlayer(true, true);

@@ -95,11 +95,12 @@ import me.vkryl.android.animator.FactorAnimator;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
-    // this fork has no contacts tab: contacts stay reachable through the new message button
-    public static final int TABS_COUNT = 3;
+    // the close people stand where the contacts tab was: contacts stay reachable through the new message button
+    public static final int TABS_COUNT = 4;
     private static final int POSITION_CHATS = 0;
-    private static final int POSITION_CALLS_OR_SETTINGS = 1;
-    private static final int POSITION_PROFILE = 2;
+    private static final int POSITION_CLOSE = 1;
+    private static final int POSITION_CALLS_OR_SETTINGS = 2;
+    private static final int POSITION_PROFILE = 3;
     /** A tab view that has no page; it stays hidden. */
     private static final int POSITION_NONE = -1;
 
@@ -113,6 +114,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         switch (index) {
             case INDEX_CHATS:
                 return POSITION_CHATS;
+            case INDEX_CONTACTS:
+                return POSITION_CLOSE;
             case INDEX_SETTINGS:
             case INDEX_CALLS:
                 return POSITION_CALLS_OR_SETTINGS;
@@ -306,17 +309,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         showAccountChangeHint();
     }
 
+    /** The tab of the close people counts those who wait for something; it says no more than that. */
     private void checkContactsTabBadge() {
         if (tabsView != null && tabs[INDEX_CONTACTS] != null) {
-            final boolean hasPermission = Build.VERSION.SDK_INT >= 23 && ContactsController.hasContactsPermission();
-            if (hasPermission) {
-                MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
-            }
-            if (Build.VERSION.SDK_INT >= 23 && UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
-                tabs[INDEX_CONTACTS].setCounter("!", true, true);
-            } else {
-                tabs[INDEX_CONTACTS].setCounter(null, true, true);
-            }
+            final int attention = org.telegram.fork.close.CloseWatch.attentionCount(currentAccount);
+            tabs[INDEX_CONTACTS].setCounter(attention > 0 ? String.valueOf(attention) : null, false, true);
         }
     }
 
@@ -340,7 +337,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabs = new GlassTabView[5];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
-        tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
+        tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CONTACTS, R.string.ForkCloseTab);
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
         tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.MainTabsProfile);
@@ -374,12 +371,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
                 selectTab(position, true);
                 viewPager.scrollToPosition(position);
+                if (position == POSITION_CLOSE && !org.telegram.fork.PinGate.isOpen()) {
+                    org.telegram.fork.PinGate.enter(this, () -> {
+                        org.telegram.fork.close.CloseWatch.refresh(currentAccount, true);
+                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.newSuggestionsAvailable);
+                    });
+                }
             });
 
             tabsView.addView(tabs[index]);
             tabsView.setViewVisible(view, true, false);
         }
-        tabsView.setViewVisible(tabs[INDEX_CONTACTS], false, false);
         checkUi_callTabVisible(getUserConfig().showCallsTab, false);
 
         selectTab(viewPager.getCurrentPosition(), false);
@@ -844,7 +846,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected BaseFragment createBaseFragmentAt(int position) {
-        if (position == POSITION_CALLS_OR_SETTINGS) {
+        if (position == POSITION_CLOSE) {
+            return new org.telegram.fork.ui.CloseActivity(true);
+        } else if (position == POSITION_CALLS_OR_SETTINGS) {
             if (getUserConfig().showCallsTab) {
                 Bundle args = new Bundle();
                 args.putBoolean("needFinishFragment", false);
@@ -1040,7 +1044,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
             }
-        } else if (id == NotificationCenter.contactsPermissionBadgeCheck) {
+        } else if (id == NotificationCenter.contactsPermissionBadgeCheck || id == NotificationCenter.newSuggestionsAvailable) {
             checkContactsTabBadge();
         }
     }
@@ -1057,6 +1061,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.notificationsCountUpdated)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.callTabsVisibleToggled)
+            .add(NotificationCenter.newSuggestionsAvailable)
             .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.contactsPermissionBadgeCheck)
             .addGlobal(NotificationCenter.appUpdateAvailable)

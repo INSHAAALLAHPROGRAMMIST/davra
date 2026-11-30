@@ -18,7 +18,7 @@ import java.util.TimeZone;
  * <p>
  * Only news is detected: something that appears. Nothing is reported when something disappears, and a value that
  * was seen before is not news when it comes back (as when the newest one is removed). Earlier values are never
- * stored, only fingerprints that are enough to recognise them.
+ * stored, only fingerprints that are enough to recognise them, and the moment an unseen value was first noticed.
  */
 public final class CloseBook {
 
@@ -37,18 +37,47 @@ public final class CloseBook {
     public static final int MOOD_SO_SO = 1;
     public static final int MOOD_BAD = 2;
 
-    public enum News { PHOTO, STORY, ABOUT, USERNAME, CHANNEL, MUSIC }
+    public enum News { PHOTO, STORY, NAME, ABOUT, USERNAME, CHANNEL, MUSIC }
+
+    /** The news that are told apart by a value rather than by a growing number. */
+    private static final News[] VALUES = {News.NAME, News.ABOUT, News.USERNAME, News.CHANNEL, News.MUSIC};
+
+    /** What a notification says: everything, only who has news, or only that there is news. */
+    public enum Style { FULL, WHO, QUIET }
 
     /** What a person shows right now. Held in memory only. */
     public static final class Current {
         public int photoDate;
         public int storyMaxId;
+        /** The date of the newest story, 0 when unknown. */
+        public int storyDate;
+        /**
+         * The name the person gave themselves, null when it cannot be known: for a saved contact the server answers
+         * with the name the owner saved.
+         */
+        public String name;
+        /** When the name last changed, as far as the server says; else 0. */
+        public int nameDate;
         public String about;
         public String username;
         public long channelId;
         public long musicId;
         public int birthDay;
         public int birthMonth;
+    }
+
+    /** One piece of news with the moment to show for it, in seconds. */
+    public static final class Item {
+        public final News news;
+        public final long time;
+        /** Not yet announced by a notification. */
+        public final boolean untold;
+
+        private Item(News news, long time, boolean untold) {
+            this.news = news;
+            this.time = time;
+            this.untold = untold;
+        }
     }
 
     public static final class Note {
@@ -120,6 +149,8 @@ public final class CloseBook {
         store.put(key(personId, "base"), null);
         for (News news : News.values()) {
             store.put(key(personId, "seen." + news), null);
+            store.put(key(personId, "noticed." + news), null);
+            store.put(key(personId, "told." + news), null);
         }
         clearDiary(personId);
     }
@@ -129,6 +160,47 @@ public final class CloseBook {
             remove(person);
         }
         store.put(prefix + "people", null);
+        store.put(prefix + "notify", null);
+        store.put(prefix + "style", null);
+        store.put(prefix + "muted", null);
+    }
+
+    /** Notifications about news, on until switched off. */
+    public boolean notifies() {
+        return !"0".equals(store.get(prefix + "notify"));
+    }
+
+    public void setNotifies(boolean on) {
+        store.put(prefix + "notify", on ? null : "0");
+    }
+
+    /** Full until another one is chosen. */
+    public Style style() {
+        String chosen = store.get(prefix + "style");
+        for (Style style : Style.values()) {
+            if (style.name().equals(chosen)) {
+                return style;
+            }
+        }
+        return Style.FULL;
+    }
+
+    public void setStyle(Style style) {
+        store.put(prefix + "style", style == Style.FULL ? null : style.name());
+    }
+
+    /** Whether news of this kind are worth a notification; all are until switched off. The screen shows them all. */
+    public boolean announces(News news) {
+        return !Arrays.asList(split(store.get(prefix + "muted"), ",")).contains(news.name());
+    }
+
+    public void setAnnounces(News news, boolean on) {
+        List<String> muted = new ArrayList<>(Arrays.asList(split(store.get(prefix + "muted"), ",")));
+        muted.remove(news.name());
+        if (!on) {
+            muted.add(news.name());
+        }
+        store.put(prefix + "muted", muted.isEmpty() ? null : join(muted, ","));
     }
 
     public void clearDiaries() {
@@ -170,8 +242,22 @@ public final class CloseBook {
         if (current.storyMaxId > number(personId, News.STORY)) {
             found.add(News.STORY);
         }
-        for (News news : new News[]{News.ABOUT, News.USERNAME, News.CHANNEL, News.MUSIC}) {
+        for (News news : VALUES) {
             String value = value(news, current);
+            if (news == News.NAME) {
+                if (value == null) {
+                    // saved as a contact: what is known of the own name is dropped, to start afresh later
+                    if (store.get(key(personId, "seen." + news)) != null) {
+                        store.put(key(personId, "seen." + news), null);
+                    }
+                    continue;
+                }
+                if (prints(personId, news).isEmpty()) {
+                    // everybody has a name, so the first one read is no news
+                    rememberValue(personId, news, value);
+                    continue;
+                }
+            }
             if (value != null && !prints(personId, news).contains(print(personId, news, value))) {
                 found.add(news);
             }
@@ -179,31 +265,79 @@ public final class CloseBook {
         return found;
     }
 
+    /**
+     * The news of a person with their moments. A photo and a story carry the date the server gives; for the rest it
+     * is the moment this device first saw the new value.
+     */
+    public List<Item> items(long personId, Current current, long now) {
+        List<Item> items = new ArrayList<>();
+        for (News news : news(personId, current)) {
+            String stamp = stamp(personId, news, current);
+            String[] noticed = split(store.get(key(personId, "noticed." + news)), ":");
+            long time = noticed.length == 2 && noticed[0].equals(stamp) ? parse(noticed[1]) : 0;
+            if (time == 0) {
+                int given = news == News.PHOTO ? current.photoDate : news == News.STORY ? current.storyDate
+                        : news == News.NAME ? current.nameDate : 0;
+                time = given > 0 ? given : now;
+                store.put(key(personId, "noticed." + news), stamp + ":" + time);
+            }
+            items.add(new Item(news, time, !stamp.equals(store.get(key(personId, "told." + news)))));
+        }
+        return items;
+    }
+
+    /** Remembers that the present news were announced, so that no notification repeats them. */
+    public void tell(long personId, Current current) {
+        for (News news : news(personId, current)) {
+            store.put(key(personId, "told." + news), stamp(personId, news, current));
+        }
+    }
+
+    /** Tells one new value from another without keeping it. */
+    private String stamp(long personId, News news, Current current) {
+        switch (news) {
+            case PHOTO:
+                return Integer.toString(current.photoDate);
+            case STORY:
+                return Integer.toString(current.storyMaxId);
+            default:
+                return print(personId, news, value(news, current));
+        }
+    }
+
     public void markSeen(long personId, Current current) {
         if (current == null || !people().contains(personId)) {
             return;
         }
+        for (News news : News.values()) {
+            store.put(key(personId, "noticed." + news), null);
+        }
         remember(personId, News.PHOTO, current.photoDate);
         remember(personId, News.STORY, current.storyMaxId);
-        for (News news : new News[]{News.ABOUT, News.USERNAME, News.CHANNEL, News.MUSIC}) {
+        for (News news : VALUES) {
             String value = value(news, current);
-            if (value == null) {
-                continue;
+            if (value != null) {
+                rememberValue(personId, news, value);
             }
-            List<String> prints = prints(personId, news);
-            String print = print(personId, news, value);
-            prints.remove(print);
-            prints.add(print);
-            while (prints.size() > MAX_PRINTS) {
-                prints.remove(0);
-            }
-            store.put(key(personId, "seen." + news), join(prints, ","));
         }
         store.put(key(personId, "base"), "1");
     }
 
+    private void rememberValue(long personId, News news, String value) {
+        List<String> prints = prints(personId, news);
+        String print = print(personId, news, value);
+        prints.remove(print);
+        prints.add(print);
+        while (prints.size() > MAX_PRINTS) {
+            prints.remove(0);
+        }
+        store.put(key(personId, "seen." + news), join(prints, ","));
+    }
+
     private static String value(News news, Current current) {
         switch (news) {
+            case NAME:
+                return empty(current.name) ? null : current.name;
             case ABOUT:
                 return empty(current.about) ? null : current.about;
             case USERNAME:

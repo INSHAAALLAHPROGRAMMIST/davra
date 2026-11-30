@@ -153,6 +153,13 @@ public class ForkLogicTest {
         return current;
     }
 
+    private static CloseBook.Current named(String name, int date) {
+        CloseBook.Current current = new CloseBook.Current();
+        current.name = name;
+        current.nameDate = date;
+        return current;
+    }
+
     private static void closeNews() {
         Memory store = new Memory();
         CloseBook book = new CloseBook(store, 10L);
@@ -173,6 +180,54 @@ public class ForkLogicTest {
         check(book.news(1L, shows(0, 0, "", 0)).isEmpty(), "removing is never reported");
         check(book.news(1L, shows(100, 5, "birinchi bio", 7)).isEmpty(), "an older value coming back is not news");
         check(!store.map.values().toString().contains("bio"), "no earlier text is stored");
+
+        CloseBook.Current later = shows(300, 9, "uchinchi bio", 8);
+        later.storyDate = 250;
+        List<CloseBook.Item> items = book.items(1L, later, 1000);
+        check(items.size() == 3, "photo, story and bio, got " + items.size());
+        check(items.get(0).news == CloseBook.News.PHOTO && items.get(0).time == 300, "a photo has its own date");
+        check(items.get(1).news == CloseBook.News.STORY && items.get(1).time == 250, "so has a story");
+        check(items.get(2).news == CloseBook.News.ABOUT && items.get(2).time == 1000, "a bio: when it was noticed");
+        check(items.get(0).untold && items.get(2).untold, "not announced yet");
+        check(book.items(1L, later, 2000).get(2).time == 1000, "the moment stays");
+        book.tell(1L, later);
+        check(!book.items(1L, later, 2000).get(2).untold, "announced once");
+        later.about = "to'rtinchi bio";
+        List<CloseBook.Item> again = book.items(1L, later, 3000);
+        check(again.get(2).untold && again.get(2).time == 3000, "a newer value is news again");
+        check(!again.get(0).untold, "the photo was already announced");
+        check(!store.map.values().toString().contains("bio"), "moments and announcements keep no text");
+        book.markSeen(1L, later);
+        check(book.items(1L, later, 4000).isEmpty(), "seen news have no moments");
+
+        check(book.notifies() && book.style() == CloseBook.Style.FULL, "notifications are on and full at first");
+        book.setNotifies(false);
+        book.setStyle(CloseBook.Style.WHO);
+        check(!new CloseBook(store, 10L).notifies() && new CloseBook(store, 10L).style() == CloseBook.Style.WHO, "chosen");
+        book.setNotifies(true);
+        book.setStyle(CloseBook.Style.QUIET);
+        check(book.style() == CloseBook.Style.QUIET, "chosen again");
+        book.setStyle(CloseBook.Style.FULL);
+        check(book.announces(CloseBook.News.NAME) && book.announces(CloseBook.News.MUSIC), "all kinds at first");
+        book.setAnnounces(CloseBook.News.MUSIC, false);
+        book.setAnnounces(CloseBook.News.ABOUT, false);
+        book.setAnnounces(CloseBook.News.ABOUT, false);
+        check(!new CloseBook(store, 10L).announces(CloseBook.News.MUSIC) && !book.announces(CloseBook.News.ABOUT), "muted");
+        check(book.announces(CloseBook.News.NAME), "the others stay");
+        book.setAnnounces(CloseBook.News.ABOUT, true);
+        check(book.announces(CloseBook.News.ABOUT) && !book.announces(CloseBook.News.MUSIC), "one back");
+        book.setAnnounces(CloseBook.News.MUSIC, true);
+
+        check(book.news(3L, named(null, 0)).isEmpty(), "baseline without a name");
+        check(book.news(3L, named("Ali Valiyev", 0)).isEmpty(), "the first name read is no news");
+        CloseBook.Current renamed = named("Alisher Valiyev", 700);
+        check(book.news(3L, renamed).equals(EnumSet.of(CloseBook.News.NAME)), "a new name is news");
+        check(book.items(3L, renamed, 5000).get(0).time == 700, "with the server's date");
+        check(!store.map.values().toString().contains("Ali"), "no name is stored");
+        book.markSeen(3L, renamed);
+        check(book.news(3L, named("Ali Valiyev", 0)).isEmpty(), "an earlier name is no news");
+        check(book.news(3L, named(null, 0)).isEmpty(), "saved as a contact");
+        check(book.news(3L, named("Boshqa Ism", 0)).isEmpty(), "known afresh after that");
 
         book.news(2L, shows(0, 0, null, 0));
         check(book.news(2L, shows(0, 0, "yangi", 0)).equals(EnumSet.of(CloseBook.News.ABOUT)), "added later is news");

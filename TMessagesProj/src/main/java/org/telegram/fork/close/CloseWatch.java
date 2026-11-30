@@ -1,5 +1,7 @@
 package org.telegram.fork.close;
 
+import android.os.SystemClock;
+
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.fork.ForkAccounts;
 import org.telegram.fork.ForkStore;
@@ -19,7 +21,6 @@ import org.telegram.tgnet.tl.TL_stories;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -37,14 +38,25 @@ import java.util.Set;
  */
 public final class CloseWatch {
 
-    private static final long FRESH_MS = 4 * 60 * 60 * 1000L;
+    /** A little under the period of the background check, so that every run of it asks again. */
+    private static final long FRESH_MS = 150 * 60 * 1000L;
     private static final long RETRY_MS = 5 * 60 * 1000L;
     private static final long FORCED_MS = 30 * 60 * 1000L;
     /** The pause between two people, so that a long list is not asked about at once. */
     private static final long STEP_MS = 1500L;
+    /** An answer that has not come after this long is not waited for. */
+    private static final long ANSWER_MS = 30 * 1000L;
+
+    /** What a person shows right now, with what is needed to draw it. Held in memory only. */
+    public static final class Shown {
+        public final CloseBook.Current current = new CloseBook.Current();
+        public TLRPC.Photo photo;
+        public TL_stories.StoryItem story;
+        public TLRPC.Document music;
+    }
 
     private static final class Seen {
-        CloseBook.Current current;
+        Shown shown;
         long asked;
         boolean refused;
     }
@@ -55,7 +67,9 @@ public final class CloseWatch {
         public TLRPC.User user;
         /** Neither saved the owner nor ever wrote: nothing about them is read. */
         public boolean refused;
-        public EnumSet<CloseBook.News> news = EnumSet.noneOf(CloseBook.News.class);
+        public List<CloseBook.Item> news = new ArrayList<>();
+        /** What they show, null until it is read. */
+        public Shown shown;
         public int unread;
         public boolean unanswered;
         public int silentDays;
@@ -69,8 +83,20 @@ public final class CloseWatch {
     }
 
     private static final Map<String, Seen> seen = new HashMap<>();
+    /** People asked about and not yet answered for, and until when that is worth waiting. */
+    private static int waiting;
+    private static long waitingUntil;
 
     private CloseWatch() {
+    }
+
+    /** True while answers are on their way. */
+    static boolean busy() {
+        return waiting > 0 && SystemClock.elapsedRealtime() < waitingUntil;
+    }
+
+    private static void expect(long forMs) {
+        waitingUntil = Math.max(waitingUntil, SystemClock.elapsedRealtime() + forMs);
     }
 
     public static CloseBook book(int account) {
@@ -99,7 +125,7 @@ public final class CloseWatch {
             if (entry == null) {
                 seen.put(key, entry = new Seen());
             }
-            long wait = entry.current == null ? RETRY_MS : force ? FORCED_MS : FRESH_MS;
+            long wait = entry.shown == null ? RETRY_MS : force ? FORCED_MS : FRESH_MS;
             if (entry.asked == 0 || now - entry.asked >= wait) {
                 entry.asked = now;
                 due.add(personId);
@@ -108,6 +134,11 @@ public final class CloseWatch {
         if (due.isEmpty()) {
             return;
         }
+        if (!busy()) {
+            waiting = 0;
+        }
+        waiting += due.size();
+        expect(ANSWER_MS + STEP_MS * due.size());
         MessagesController controller = MessagesController.getInstance(account);
         MessagesStorage storage = MessagesStorage.getInstance(account);
         storage.getStorageQueue().postRunnable(() -> {
@@ -137,11 +168,13 @@ public final class CloseWatch {
             TLRPC.User user = MessagesController.getInstance(account).getUser(personId);
             Seen entry = seen.get(key(account, personId));
             if (entry == null || !isPerson(user)) {
+                waiting--;
                 continue;
             }
             entry.refused = !user.mutual_contact && !wrote.contains(personId);
             if (entry.refused) {
-                entry.current = null;
+                entry.shown = null;
+                waiting--;
                 continue;
             }
             AndroidUtilities.runOnUIThread(() -> load(account, user, entry), STEP_MS * turn++);
@@ -151,17 +184,56 @@ public final class CloseWatch {
 
     private static void load(int account, TLRPC.User user, Seen entry) {
         if (!book(account).people().contains(user.id)) {
+            waiting--;
             return;
         }
         MessagesController.getInstance(account).loadFullUser(user, 0, true, full -> {
-            CloseBook.Current current = read(full, user);
+            // the answer brought a newer record of the person than the one asked with
+            TLRPC.User newer = MessagesController.getInstance(account).getUser(user.id);
+            Shown shown = read(full, newer != null ? newer : user);
             AndroidUtilities.runOnUIThread(() -> {
-                entry.current = current;
-                // the first look only remembers the state
-                book(account).news(user.id, current);
-                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newSuggestionsAvailable);
+                TL_stories.StoryItem story = shown.story;
+                if (story != null && story.media == null) {
+                    // the profile may only name the story: fetching it does not count as watching it
+                    fetchStory(account, user.id, story, whole -> {
+                        shown.story = whole;
+                        arrived(account, user, entry, shown);
+                    });
+                } else {
+                    arrived(account, user, entry, shown);
+                }
             });
         });
+    }
+
+    private static void arrived(int account, TLRPC.User user, Seen entry, Shown shown) {
+        waiting--;
+        if (!book(account).people().contains(user.id)) {
+            return;
+        }
+        entry.shown = shown;
+        // the first look only remembers the state; later ones announce what is new
+        CloseNotifier.announce(account, user, shown);
+        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newSuggestionsAvailable);
+    }
+
+    private static void fetchStory(int account, long personId, TL_stories.StoryItem named,
+                                   Utilities.Callback<TL_stories.StoryItem> done) {
+        TL_stories.TL_stories_getStoriesByID req = new TL_stories.TL_stories_getStoriesByID();
+        req.peer = MessagesController.getInstance(account).getInputPeer(personId);
+        req.id.add(named.id);
+        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            TL_stories.StoryItem found = named;
+            if (response instanceof TL_stories.TL_stories_stories) {
+                for (TL_stories.StoryItem item : ((TL_stories.TL_stories_stories) response).stories) {
+                    if (item.id == named.id && item.media != null) {
+                        item.dialogId = personId;
+                        found = item;
+                    }
+                }
+            }
+            done.run(found);
+        }));
     }
 
     /** On the storage queue: whether the history on this device holds a message from them. */
@@ -234,8 +306,18 @@ public final class CloseWatch {
         });
     }
 
-    private static CloseBook.Current read(TLRPC.UserFull full, TLRPC.User known) {
-        CloseBook.Current current = new CloseBook.Current();
+    private static Shown read(TLRPC.UserFull full, TLRPC.User known) {
+        Shown shown = new Shown();
+        shown.photo = full.profile_photo;
+        shown.music = full.saved_music;
+        CloseBook.Current current = shown.current;
+        // a saved contact answers with the name the owner gave, which says nothing about them
+        if (!known.contact) {
+            // as sent, not as the app would arrange it: changing a display setting is not news
+            current.name = ((known.first_name != null ? known.first_name : "") + " "
+                    + (known.last_name != null ? known.last_name : "")).trim();
+            current.nameDate = full.settings != null ? full.settings.name_change_date : 0;
+        }
         current.about = full.about;
         current.username = UserObject.getPublicUsername(full.user != null ? full.user : known);
         current.channelId = full.personal_channel_id;
@@ -247,12 +329,15 @@ public final class CloseWatch {
         }
         if (full.stories != null) {
             for (TL_stories.StoryItem story : full.stories.stories) {
-                if (!(story instanceof TL_stories.TL_storyItemDeleted)) {
-                    current.storyMaxId = Math.max(current.storyMaxId, story.id);
+                if (!(story instanceof TL_stories.TL_storyItemDeleted) && story.id > current.storyMaxId) {
+                    current.storyMaxId = story.id;
+                    current.storyDate = story.date;
+                    story.dialogId = known.id;
+                    shown.story = story;
                 }
             }
         }
-        return current;
+        return shown;
     }
 
     public static State state(int account, long personId) {
@@ -275,10 +360,11 @@ public final class CloseWatch {
 
         Seen entry = seen.get(key(account, personId));
         state.refused = entry != null && entry.refused;
-        if (entry != null && entry.current != null) {
-            state.news = book.news(personId, entry.current);
+        if (entry != null && entry.shown != null) {
+            state.shown = entry.shown;
+            state.news = book.items(personId, entry.shown.current, now);
             Calendar calendar = Calendar.getInstance();
-            int days = CloseBook.daysUntilBirthday(entry.current.birthDay, entry.current.birthMonth,
+            int days = CloseBook.daysUntilBirthday(entry.shown.current.birthDay, entry.shown.current.birthMonth,
                     calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH));
             state.birthdayIn = days <= 7 ? days : -1;
         }
@@ -287,8 +373,9 @@ public final class CloseWatch {
 
     public static void markSeen(int account, long personId) {
         Seen entry = seen.get(key(account, personId));
-        if (entry != null && entry.current != null) {
-            book(account).markSeen(personId, entry.current);
+        if (entry != null && entry.shown != null) {
+            book(account).markSeen(personId, entry.shown.current);
+            CloseNotifier.cancel(account, personId);
             NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newSuggestionsAvailable);
         }
     }
@@ -313,6 +400,7 @@ public final class CloseWatch {
     /** Signing out removes the list and the diary from the device. */
     public static void onLogout(int account) {
         if (ForkAccounts.userId(account) != 0) {
+            CloseNotifier.cancelAll(account);
             book(account).clearAll();
         }
     }
