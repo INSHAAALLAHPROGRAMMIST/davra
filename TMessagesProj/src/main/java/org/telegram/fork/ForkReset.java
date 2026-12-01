@@ -30,6 +30,8 @@ final class ForkReset {
                 org.telegram.fork.close.CloseWatch.book(a).clearDiaries();
             }
         }
+        // and the export of the chats as well
+        org.telegram.fork.tools.TakeoutExport.discard();
         PinGate.vault().clear();
     }
 }

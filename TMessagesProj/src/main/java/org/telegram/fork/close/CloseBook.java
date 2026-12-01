@@ -7,6 +7,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -28,6 +30,11 @@ public final class CloseBook {
     private static final int MAX_NOTES = 500;
     private static final int MAX_PLANS = 50;
     private static final int MAX_PRINTS = 40;
+    public static final int MAX_DATES = 20;
+    private static final int DIGEST_EVERY_DAYS = 7;
+
+    /** The days before a date on which a reminder can come, the earliest first; 0 is the day itself. */
+    public static final int[] REMIND_DAYS = {7, 3, 1, 0};
 
     private static final long UNANSWERED_AFTER = 12 * 60 * 60;
     private static final int SILENT_AFTER_DAYS = 5;
@@ -64,6 +71,8 @@ public final class CloseBook {
         public long musicId;
         public int birthDay;
         public int birthMonth;
+        /** 0 when the person does not show it. */
+        public int birthYear;
     }
 
     /** One piece of news with the moment to show for it, in seconds. */
@@ -102,6 +111,50 @@ public final class CloseBook {
             this.id = id;
             this.day = day;
             this.text = text;
+        }
+    }
+
+    /** A date the owner wrote down about a person, which comes back every year: the birthday or something else. */
+    public static final class Occasion {
+        public final int id;
+        public final boolean birthday;
+        public final int day;
+        public final int month;
+        /** 0 when not known. */
+        public final int year;
+        /** Empty for the birthday. */
+        public final String text;
+
+        private Occasion(int id, boolean birthday, int day, int month, int year, String text) {
+            this.id = id;
+            this.birthday = birthday;
+            this.day = day;
+            this.month = month;
+            this.year = year;
+            this.text = text;
+        }
+    }
+
+    /** The next time a date comes round. */
+    public static final class Coming {
+        public final boolean birthday;
+        /** Empty for a birthday. */
+        public final String text;
+        /** Days from today, 0 today. */
+        public final int days;
+        /** How many years it will be, 0 when the first year is not known. */
+        public final int years;
+        /** The day it falls on, as yyyymmdd. */
+        public final int date;
+        private final String key;
+
+        private Coming(boolean birthday, String text, int days, int years, int date, String key) {
+            this.birthday = birthday;
+            this.text = text;
+            this.days = days;
+            this.years = years;
+            this.date = date;
+            this.key = key;
         }
     }
 
@@ -163,6 +216,9 @@ public final class CloseBook {
         store.put(prefix + "notify", null);
         store.put(prefix + "style", null);
         store.put(prefix + "muted", null);
+        store.put(prefix + "remind_off", null);
+        store.put(prefix + "digest", null);
+        store.put(prefix + "digested", null);
     }
 
     /** The choices for how often to look, in minutes. */
@@ -241,6 +297,8 @@ public final class CloseBook {
     private void clearDiary(long personId) {
         store.put(key(personId, "notes"), null);
         store.put(key(personId, "plans"), null);
+        store.put(key(personId, "dates"), null);
+        store.put(key(personId, "rang"), null);
     }
 
     private void savePeople(List<Long> people) {
@@ -551,6 +609,257 @@ public final class CloseBook {
             }
         }
         return due;
+    }
+
+    /** Adds a note from a backup unless it is already there; the newest stays first. */
+    boolean restoreNote(long personId, long time, int mood, String text) {
+        String clean = clean(text);
+        if (!people().contains(personId) || mood < MOOD_NONE || mood > MOOD_BAD
+                || mood == MOOD_NONE && clean.isEmpty()) {
+            return false;
+        }
+        List<Note> notes = notes(personId);
+        for (Note note : notes) {
+            // a few seconds apart is the same note: two written in one second were told apart by moving one
+            if (note.mood == mood && note.text.equals(clean) && Math.abs(note.time - time) <= 2) {
+                return false;
+            }
+        }
+        if (!addNote(personId, time, mood, clean)) {
+            return false;
+        }
+        List<Note> all = notes(personId);
+        Collections.sort(all, (a, b) -> Long.compare(b.time, a.time));
+        saveNotes(personId, all);
+        return true;
+    }
+
+    /** The birthday first, then the others in the order they were written down. */
+    public List<Occasion> occasions(long personId) {
+        List<Occasion> found = new ArrayList<>();
+        for (String line : split(store.get(key(personId, "dates")), "\n")) {
+            String[] part = line.split("\\|", 6);
+            if (part.length == 6) {
+                try {
+                    boolean birthday = "1".equals(part[1]);
+                    Occasion occasion = new Occasion(Integer.parseInt(part[0]), birthday, Integer.parseInt(part[2]),
+                            Integer.parseInt(part[3]), Integer.parseInt(part[4]), unescape(part[5]));
+                    found.add(birthday ? 0 : found.size(), occasion);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Whether it is a day of the calendar; a year of 0 means not known, and then 29 February is accepted. */
+    public static boolean isDate(int day, int month, int year) {
+        if (month < 1 || month > 12 || day < 1 || year != 0 && (year < 1900 || year > 9999)) {
+            return false;
+        }
+        return day <= date(year == 0 ? 2000 : year, month, 1).getActualMaximum(Calendar.DAY_OF_MONTH);
+    }
+
+    /** Writes down the birthday, in place of an earlier one. */
+    public boolean setBirthday(long personId, int day, int month, int year) {
+        if (!people().contains(personId) || !isDate(day, month, year)) {
+            return false;
+        }
+        List<Occasion> all = occasions(personId);
+        int id = nextId(all);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).birthday) {
+                all.remove(i);
+            }
+        }
+        all.add(0, new Occasion(id, true, day, month, year, ""));
+        saveOccasions(personId, all);
+        forgetReminder(personId, "b");
+        return true;
+    }
+
+    /** @return false when the list is full, the text is empty or it is no day of the calendar. */
+    public boolean addOccasion(long personId, int day, int month, int year, String text) {
+        String clean = clean(text);
+        List<Occasion> all = occasions(personId);
+        if (!people().contains(personId) || clean.isEmpty() || all.size() >= MAX_DATES || !isDate(day, month, year)) {
+            return false;
+        }
+        all.add(new Occasion(nextId(all), false, day, month, year, clean));
+        saveOccasions(personId, all);
+        return true;
+    }
+
+    public void removeOccasion(long personId, int id) {
+        List<Occasion> all = occasions(personId);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            Occasion occasion = all.get(i);
+            if (occasion.id == id) {
+                all.remove(i);
+                forgetReminder(personId, occasion.birthday ? "b" : "o" + id);
+            }
+        }
+        saveOccasions(personId, all);
+    }
+
+    private static int nextId(List<Occasion> all) {
+        int id = 1;
+        for (Occasion occasion : all) {
+            id = Math.max(id, occasion.id + 1);
+        }
+        return id;
+    }
+
+    private void saveOccasions(long personId, List<Occasion> all) {
+        StringBuilder out = new StringBuilder();
+        for (Occasion o : all) {
+            out.append(o.id).append('|').append(o.birthday ? '1' : '0').append('|').append(o.day).append('|')
+                    .append(o.month).append('|').append(o.year).append('|').append(escape(o.text)).append('\n');
+        }
+        store.put(key(personId, "dates"), out.length() == 0 ? null : out.toString());
+    }
+
+    /**
+     * The dates of a person that come round within {@code within} days of {@code today} (yyyymmdd), the nearest first.
+     * A birthday the owner wrote down stands in place of the one the person shows. {@code current} may be null.
+     */
+    public List<Coming> coming(long personId, Current current, int today, int within) {
+        List<Coming> found = new ArrayList<>();
+        if (!people().contains(personId)) {
+            return found;
+        }
+        boolean own = false;
+        for (Occasion o : occasions(personId)) {
+            own |= o.birthday;
+            addComing(found, o.birthday, o.text, o.day, o.month, o.year, o.birthday ? "b" : "o" + o.id, today, within);
+        }
+        if (!own && current != null) {
+            addComing(found, true, "", current.birthDay, current.birthMonth, current.birthYear, "b", today, within);
+        }
+        Collections.sort(found, (a, b) -> Integer.compare(a.days, b.days));
+        return found;
+    }
+
+    private static void addComing(List<Coming> found, boolean birthday, String text, int day, int month, int year,
+                                  String key, int today, int within) {
+        int days = daysUntilBirthday(day, month, today / 10000, today / 100 % 100, today % 100);
+        if (days < 0 || days > within) {
+            return;
+        }
+        GregorianCalendar next = date(today / 10000, today / 100 % 100, today % 100);
+        next.add(Calendar.DAY_OF_MONTH, days);
+        int nextYear = next.get(Calendar.YEAR);
+        int when = nextYear * 10000 + (next.get(Calendar.MONTH) + 1) * 100 + next.get(Calendar.DAY_OF_MONTH);
+        int years = year > 0 && nextYear > year ? nextYear - year : 0;
+        found.add(new Coming(birthday, text, days, years, when, key));
+    }
+
+    public boolean remindsOn(int days) {
+        return !Arrays.asList(split(store.get(prefix + "remind_off"), ",")).contains(Integer.toString(days));
+    }
+
+    public void setRemindsOn(int days, boolean on) {
+        List<String> off = new ArrayList<>(Arrays.asList(split(store.get(prefix + "remind_off"), ",")));
+        off.remove(Integer.toString(days));
+        if (!on) {
+            off.add(Integer.toString(days));
+        }
+        store.put(prefix + "remind_off", off.isEmpty() ? null : join(off, ","));
+    }
+
+    /** Whether any reminder about dates is wanted. */
+    public boolean remindsDates() {
+        for (int days : REMIND_DAYS) {
+            if (remindsOn(days)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The dates a reminder is due for: one of the chosen days before them has been reached, also when the telephone
+     * was off on that very day, and nothing as close was told yet.
+     */
+    public List<Coming> reminders(long personId, Current current, int today) {
+        List<Coming> due = new ArrayList<>();
+        for (Coming coming : coming(personId, current, today, REMIND_DAYS[0])) {
+            int stage = stage(coming.days);
+            if (stage >= 0 && stage < told(personId, coming)) {
+                due.add(coming);
+            }
+        }
+        return due;
+    }
+
+    public void reminded(long personId, Coming coming) {
+        int stage = stage(coming.days);
+        if (stage < 0) {
+            return;
+        }
+        forgetReminder(personId, coming.key);
+        List<String> rang = new ArrayList<>(Arrays.asList(split(store.get(key(personId, "rang")), ",")));
+        rang.add(coming.key + "@" + coming.date + "=" + stage);
+        store.put(key(personId, "rang"), join(rang, ","));
+    }
+
+    /** The nearest chosen day that has been reached with {@code days} left, or -1. */
+    private int stage(int days) {
+        int stage = -1;
+        for (int chosen : REMIND_DAYS) {
+            if (chosen >= days && remindsOn(chosen)) {
+                stage = chosen;
+            }
+        }
+        return stage;
+    }
+
+    private int told(long personId, Coming coming) {
+        String start = coming.key + "@" + coming.date + "=";
+        for (String entry : split(store.get(key(personId, "rang")), ",")) {
+            if (entry.startsWith(start)) {
+                return parse(entry.substring(start.length()));
+            }
+        }
+        return Integer.MAX_VALUE;
+    }
+
+    private void forgetReminder(long personId, String what) {
+        List<String> rang = new ArrayList<>(Arrays.asList(split(store.get(key(personId, "rang")), ",")));
+        for (int i = rang.size() - 1; i >= 0; i--) {
+            if (rang.get(i).startsWith(what + "@")) {
+                rang.remove(i);
+            }
+        }
+        store.put(key(personId, "rang"), rang.isEmpty() ? null : join(rang, ","));
+    }
+
+    /** The weekly summary, on until switched off. */
+    public boolean digests() {
+        return !"0".equals(store.get(prefix + "digest"));
+    }
+
+    public void setDigests(boolean on) {
+        store.put(prefix + "digest", on ? null : "0");
+    }
+
+    /** A week has passed since the last summary, or the clock was moved far back. Days as yyyymmdd. */
+    public boolean digestDue(int today) {
+        if (!digests() || people().isEmpty()) {
+            return false;
+        }
+        int last = parse(store.get(prefix + "digested"));
+        return last == 0 || Math.abs(daysBetween(last, today)) >= DIGEST_EVERY_DAYS;
+    }
+
+    public void digested(int today) {
+        store.put(prefix + "digested", Integer.toString(today));
+    }
+
+    private static long daysBetween(int from, int to) {
+        long a = date(from / 10000, from / 100 % 100, from % 100).getTimeInMillis();
+        long b = date(to / 10000, to / 100 % 100, to % 100).getTimeInMillis();
+        return (b - a) / (24L * 60 * 60 * 1000);
     }
 
     /** They wrote last and have waited half a day. Times in seconds. */

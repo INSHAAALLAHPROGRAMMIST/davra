@@ -5,9 +5,12 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.os.Bundle;
 import android.view.View;
 
+import org.telegram.fork.close.CloseBook;
 import org.telegram.fork.close.CloseJobService;
 import org.telegram.fork.close.CloseNotifier;
 import org.telegram.fork.close.CloseWatch;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
@@ -20,7 +23,7 @@ import org.telegram.ui.ProfileNotificationsActivity;
 
 import java.util.ArrayList;
 
-/** One close person: chat, profile, their own notification sound, the diary and removal. */
+/** One close person: chat, profile, their own notification sound, dates, the diary, their channel and removal. */
 public class ClosePersonActivity extends ForkFragment {
 
     private static final int ID_CHAT = 1;
@@ -28,6 +31,16 @@ public class ClosePersonActivity extends ForkFragment {
     private static final int ID_SOUND = 3;
     private static final int ID_DIARY = 4;
     private static final int ID_REMOVE = 5;
+    private static final int ID_DATES = 6;
+    private static final int ID_MEMORIES = 7;
+    private static final int ID_CHANNEL = 8;
+
+    /** The newest post of the person's channel in words, null until it is read. */
+    private String post;
+    /** The channel whose newest post was asked for. */
+    private long asked;
+
+    private static final int POST_LENGTH = 200;
 
     private final long personId;
 
@@ -52,8 +65,17 @@ public class ClosePersonActivity extends ForkFragment {
         items.add(UItem.asButton(ID_PROFILE, getString(R.string.ForkCloseProfile)));
         items.add(UItem.asButton(ID_SOUND, getString(R.string.ForkCloseSound)));
         items.add(UItem.asShadow(null));
+        items.add(UItem.asButton(ID_DATES, getString(R.string.ForkCloseDates)).accent());
         items.add(UItem.asButton(ID_DIARY, getString(R.string.ForkDiary)).accent());
+        items.add(UItem.asButton(ID_MEMORIES, getString(R.string.ForkMemories)));
         items.add(UItem.asShadow(null));
+        TLRPC.Chat channel = channel();
+        if (channel != null) {
+            items.add(UItem.asHeader(getString(R.string.ForkCloseKindChannel)));
+            items.add(UItem.asButton(ID_CHANNEL, channel.title, getString(R.string.ForkCloseChannelOpen)));
+            items.add(UItem.asShadow(post));
+            readPost(channel);
+        }
         items.add(UItem.asButton(ID_REMOVE, getString(R.string.ForkCloseRemove)).red());
         items.add(UItem.asShadow(null));
     }
@@ -72,9 +94,54 @@ public class ClosePersonActivity extends ForkFragment {
             presentFragment(new ProfileNotificationsActivity(notifications));
         } else if (item.id == ID_DIARY) {
             presentFragment(new CloseDiaryActivity(personId));
+        } else if (item.id == ID_DATES) {
+            presentFragment(new CloseDatesActivity(personId));
+        } else if (item.id == ID_MEMORIES) {
+            presentFragment(new MemoriesActivity(personId));
+        } else if (item.id == ID_CHANNEL) {
+            TLRPC.Chat channel = channel();
+            if (channel != null) {
+                Bundle chat = new Bundle();
+                chat.putLong("chat_id", channel.id);
+                presentFragment(new ChatActivity(chat));
+            }
         } else if (item.id == ID_REMOVE) {
             confirmRemove();
         }
+    }
+
+    /** The channel on the person's profile, once the person has been read. */
+    private TLRPC.Chat channel() {
+        CloseBook.Current shows = CloseWatch.current(currentAccount, personId);
+        return shows != null && shows.channelId != 0 ? getMessagesController().getChat(shows.channelId) : null;
+    }
+
+    /**
+     * Only a public channel can stand on a profile, so its newest post is readable without joining. Just a taste of it
+     * is shown; reading goes on in the channel itself.
+     */
+    private void readPost(TLRPC.Chat channel) {
+        if (asked == channel.id) {
+            return;
+        }
+        asked = channel.id;
+        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        req.peer = getMessagesController().getInputPeer(-channel.id);
+        req.limit = 1;
+        int token = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!(response instanceof TLRPC.messages_Messages)) {
+                return;
+            }
+            for (TLRPC.Message message : ((TLRPC.messages_Messages) response).messages) {
+                String text = ForkPreview.text(currentAccount, message);
+                if (!text.isEmpty()) {
+                    post = LocaleController.formatDateTime(message.date, true) + "\n"
+                            + ForkPreview.cut(text, POST_LENGTH);
+                    refresh();
+                }
+            }
+        }));
+        getConnectionsManager().bindRequestToGuid(token, classGuid);
     }
 
     private void confirmRemove() {

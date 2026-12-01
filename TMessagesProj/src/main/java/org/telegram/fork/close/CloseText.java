@@ -51,6 +51,24 @@ public final class CloseText {
         }
     }
 
+    /** A date that comes round, in words: what, how soon and, when known, how many years. */
+    public static String coming(CloseBook.Coming coming) {
+        String text;
+        if (coming.birthday) {
+            text = coming.days == 0 ? getString(R.string.ForkCloseBirthdayToday)
+                    : LocaleController.formatString(R.string.ForkCloseBirthday, coming.days);
+        } else {
+            text = coming.days == 0 ? LocaleController.formatString(R.string.ForkCloseDateToday, coming.text)
+                    : LocaleController.formatString(R.string.ForkCloseDateIn, coming.text, coming.days);
+        }
+        if (coming.years > 0) {
+            text += " · " + LocaleController.formatString(
+                    coming.birthday ? R.string.ForkCloseAge : R.string.ForkCloseYears,
+                    coming.years);
+        }
+        return text;
+    }
+
     /** The new thing itself, as far as it can be written; empty for a picture without words. */
     public static String value(int account, CloseBook.News news, CloseWatch.Shown shown) {
         switch (news) {

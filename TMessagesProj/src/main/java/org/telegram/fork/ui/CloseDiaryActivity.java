@@ -3,20 +3,13 @@ package org.telegram.fork.ui;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.app.DatePickerDialog;
-import android.content.Context;
-import android.text.InputFilter;
-import android.text.InputType;
 import android.view.View;
-import android.widget.EditText;
-import android.widget.LinearLayout;
 
 import org.telegram.fork.close.CloseBook;
 import org.telegram.fork.close.CloseWatch;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
-import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
@@ -139,32 +132,11 @@ public class CloseDiaryActivity extends ForkFragment {
         }, today.get(Calendar.YEAR), today.get(Calendar.MONTH), today.get(Calendar.DAY_OF_MONTH)).show();
     }
 
-    private interface TextConsumer {
-        void accept(String text);
-    }
-
-    private void askText(int title, TextConsumer consumer) {
-        Context context = getParentActivity();
-        if (context == null) {
-            return;
-        }
-        EditText input = new EditText(context);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(CloseBook.MAX_TEXT)});
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
-        LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 0));
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
-        builder.setTitle(getString(title));
-        builder.setView(layout);
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        builder.setPositiveButton(getString(R.string.OK), (dialog, which) -> {
-            consumer.accept(input.getText().toString());
+    private void askText(int title, ForkInput.Consumer consumer) {
+        ForkInput.ask(this, getString(title), null, ForkInput.TEXT, CloseBook.MAX_TEXT, getString(R.string.OK), text -> {
+            consumer.accept(text);
             refresh();
         });
-        showDialog(builder.create());
     }
 
     private void confirmDelete(String text, Runnable delete) {

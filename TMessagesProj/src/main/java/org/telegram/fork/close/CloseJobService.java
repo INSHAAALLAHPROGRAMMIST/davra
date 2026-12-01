@@ -41,7 +41,7 @@ public class CloseJobService extends JobService {
                 scheduler.cancel(SECOND_ID);
                 return;
             }
-            long wait = CloseWatch.pace();
+            long wait = CloseWatch.wake();
             for (JobInfo job : scheduler.getAllPendingJobs()) {
                 if ((job.getId() == FIRST_ID || job.getId() == SECOND_ID) && job.getMinLatencyMillis() == wait) {
                     // planning it again would start its wait anew
@@ -70,7 +70,11 @@ public class CloseJobService extends JobService {
     }
 
     static boolean wants(int account) {
-        return ForkAccounts.isListed(account) && CloseWatch.hasPeople(account) && CloseWatch.book(account).notifies();
+        if (!ForkAccounts.isListed(account) || !CloseWatch.hasPeople(account)) {
+            return false;
+        }
+        CloseBook book = CloseWatch.book(account);
+        return book.notifies() || book.remindsDates() || book.digests();
     }
 
     private static boolean wanted() {
@@ -91,7 +95,7 @@ public class CloseJobService extends JobService {
         }
         try {
             // first of all, so that the chain goes on even if this run is cut short
-            plan(scheduler(), params.getJobId() == FIRST_ID ? SECOND_ID : FIRST_ID, CloseWatch.pace());
+            plan(scheduler(), params.getJobId() == FIRST_ID ? SECOND_ID : FIRST_ID, CloseWatch.wake());
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -101,12 +105,15 @@ public class CloseJobService extends JobService {
                 CloseWatch.refresh(a, false);
             }
         }
+        // the dates written down here need no answer from the server
+        CloseReminders.checkAll();
         long until = SystemClock.elapsedRealtime() + LIMIT_MS;
         tick = new Runnable() {
             @Override
             public void run() {
                 if (!CloseWatch.busy() && !CloseNotifier.busy() || SystemClock.elapsedRealtime() > until) {
                     tick = null;
+                    CloseReminders.checkAll();
                     jobFinished(params, false);
                     return;
                 }

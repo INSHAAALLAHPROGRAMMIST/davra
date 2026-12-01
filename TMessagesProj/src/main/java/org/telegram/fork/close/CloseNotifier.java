@@ -46,6 +46,7 @@ public final class CloseNotifier {
 
     private static final String CHANNEL = "fork_close";
     private static final int GENERAL_ID = 0;
+    private static final int SUMMARY_ID = 1;
     private static final int PICTURE_SIDE = 640;
     private static final long PICTURE_STEP_MS = 700L;
     private static final int PICTURE_STEPS = 20;
@@ -81,8 +82,7 @@ public final class CloseNotifier {
         if (wanted.isEmpty() || !book.notifies() || ForkAccounts.isHidden(account)) {
             return;
         }
-        // with an app passcode the names stay behind it too
-        CloseBook.Style style = SharedConfig.passcodeHash.length() > 0 ? CloseBook.Style.QUIET : book.style();
+        CloseBook.Style style = style(book);
         if (style == CloseBook.Style.QUIET) {
             post(account, user.id, null, null, null);
             return;
@@ -119,6 +119,48 @@ public final class CloseNotifier {
         }
     }
 
+    /** Dates of one person that have come near. */
+    static void remind(int account, TLRPC.User user, List<CloseBook.Coming> coming) {
+        if (ForkAccounts.isHidden(account)) {
+            return;
+        }
+        CloseBook.Style style = style(CloseWatch.book(account));
+        String name = null;
+        String text = null;
+        if (style != CloseBook.Style.QUIET) {
+            name = UserObject.getUserName(user);
+            if (style == CloseBook.Style.WHO) {
+                text = getString(R.string.ForkCloseHasDate);
+            } else {
+                StringBuilder lines = new StringBuilder();
+                for (CloseBook.Coming one : coming) {
+                    if (lines.length() > 0) {
+                        lines.append('\n');
+                    }
+                    lines.append(CloseText.coming(one));
+                }
+                text = lines.toString();
+            }
+        }
+        show(dateTag(account), name == null ? GENERAL_ID : id(user.id), account, name, text, null);
+    }
+
+    /** The weekly summary: {@code full} names the people, {@code counts} does not. */
+    static void summary(int account, String full, String counts) {
+        if (ForkAccounts.isHidden(account)) {
+            return;
+        }
+        CloseBook.Style style = style(CloseWatch.book(account));
+        boolean quiet = style == CloseBook.Style.QUIET;
+        show("closeweek" + account, SUMMARY_ID, account, quiet ? null : getString(R.string.ForkCloseWeek),
+                quiet ? null : style == CloseBook.Style.WHO ? counts : full, null);
+    }
+
+    /** With an app passcode the names stay behind it too. */
+    private static CloseBook.Style style(CloseBook book) {
+        return SharedConfig.passcodeHash.length() > 0 ? CloseBook.Style.QUIET : book.style();
+    }
+
     private static void waitForPicture(int account, long personId, String name, String text, File file, int step) {
         waitingUntil = SystemClock.elapsedRealtime() + 2 * PICTURE_STEP_MS;
         Bitmap bitmap = file.exists() ? decode(file) : null;
@@ -153,6 +195,11 @@ public final class CloseNotifier {
         if (!CloseWatch.book(account).people().contains(personId) || ForkAccounts.isHidden(account)) {
             return;
         }
+        // the general ones share one place, so that they do not tell how many people have news
+        show(tag(account), name == null ? GENERAL_ID : id(personId), account, name, text, picture);
+    }
+
+    private static void show(String tag, int id, int account, String name, String text, Bitmap picture) {
         Context context = ApplicationLoader.applicationContext;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -164,9 +211,8 @@ public final class CloseNotifier {
         intent.putExtra("currentAccount", account);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        // the general ones share one place, so that they do not tell how many people have news
-        int id = name == null ? GENERAL_ID : id(personId);
-        PendingIntent open = PendingIntent.getActivity(context, id, intent, flags);
+        // one request per account and place, else one account's intent replaces another's
+        PendingIntent open = PendingIntent.getActivity(context, 31 * id + account, intent, flags);
 
         Notification general = builder(context, open)
                 .setContentTitle(getString(R.string.ForkClose))
@@ -189,7 +235,7 @@ public final class CloseNotifier {
             notification = builder.build();
         }
         try {
-            NotificationManagerCompat.from(context).notify(tag(account), id, notification);
+            NotificationManagerCompat.from(context).notify(tag, id, notification);
         } catch (SecurityException e) {
             // notifications are not allowed for the app
             FileLog.e(e);
@@ -208,6 +254,10 @@ public final class CloseNotifier {
         return "close" + account;
     }
 
+    private static String dateTag(int account) {
+        return "closedate" + account;
+    }
+
     private static int id(long personId) {
         return (int) (personId ^ (personId >>> 32));
     }
@@ -217,10 +267,15 @@ public final class CloseNotifier {
         NotificationManagerCompat manager = NotificationManagerCompat.from(ApplicationLoader.applicationContext);
         manager.cancel(tag(account), id(personId));
         manager.cancel(tag(account), GENERAL_ID);
+        manager.cancel(dateTag(account), id(personId));
+        manager.cancel(dateTag(account), GENERAL_ID);
     }
 
     public static void cancelAll(int account) {
-        NotificationManagerCompat.from(ApplicationLoader.applicationContext).cancel(tag(account), GENERAL_ID);
+        NotificationManagerCompat manager = NotificationManagerCompat.from(ApplicationLoader.applicationContext);
+        manager.cancel(tag(account), GENERAL_ID);
+        manager.cancel(dateTag(account), GENERAL_ID);
+        manager.cancel("closeweek" + account, SUMMARY_ID);
         for (long personId : CloseWatch.book(account).people()) {
             cancel(account, personId);
         }

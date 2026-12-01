@@ -49,6 +49,9 @@ public final class CloseWatch {
     private static final long STEP_MS = 1500L;
     /** An answer that has not come after this long is not waited for. */
     private static final long ANSWER_MS = 30 * 1000L;
+    /** Without news notifications the background only needs the clock for reminders, and birthdays change rarely. */
+    private static final long REMINDER_TICK_MS = 60 * 60 * 1000L;
+    private static final long REMINDER_LOOK_MS = 6 * 60 * 60 * 1000L;
 
     /** What a person shows right now, with what is needed to draw it. Held in memory only. */
     public static final class Shown {
@@ -78,12 +81,13 @@ public final class CloseWatch {
         public int unread;
         public boolean unanswered;
         public int silentDays;
-        /** Days until the birthday when it is within a week, else -1. */
-        public int birthdayIn = -1;
+        /** The dates that come round within a week, the nearest first. */
+        public List<CloseBook.Coming> coming = new ArrayList<>();
         public boolean planDue;
 
         public boolean needsAttention() {
-            return !news.isEmpty() || unread > 0 || unanswered || planDue || birthdayIn == 0;
+            return !news.isEmpty() || unread > 0 || unanswered || planDue
+                    || !coming.isEmpty() && coming.get(0).days == 0;
         }
     }
 
@@ -139,6 +143,16 @@ public final class CloseWatch {
         return CloseBook.pace(new CloseBook(ForkStore.get(), 0).period(), people);
     }
 
+    /** How long until the background should wake again. */
+    static long wake() {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (CloseJobService.wants(a) && book(a).notifies()) {
+                return pace();
+            }
+        }
+        return Math.max(REMINDER_TICK_MS, pace());
+    }
+
     private static final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -147,6 +161,7 @@ public final class CloseWatch {
                     refresh(a, false);
                 }
             }
+            CloseReminders.checkAll();
             AndroidUtilities.runOnUIThread(this, TICK_MS);
         }
     };
@@ -188,7 +203,9 @@ public final class CloseWatch {
      * @return how many people are being asked about.
      */
     public static int refresh(int account, boolean now) {
-        return look(account, book(account).people(), now ? SOON_MS : pace());
+        CloseBook book = book(account);
+        long pause = book.notifies() ? pace() : Math.max(REMINDER_LOOK_MS, pace());
+        return look(account, book.people(), now ? SOON_MS : pause);
     }
 
     private static int look(int account, List<Long> people, long pause) {
@@ -292,6 +309,7 @@ public final class CloseWatch {
         answered.put(ForkAccounts.userId(account), System.currentTimeMillis());
         // the first look only remembers the state; later ones announce what is new
         CloseNotifier.announce(account, user, shown);
+        CloseReminders.check(account);
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newSuggestionsAvailable);
     }
 
@@ -404,6 +422,7 @@ public final class CloseWatch {
         if (full.birthday != null) {
             current.birthDay = full.birthday.day;
             current.birthMonth = full.birthday.month;
+            current.birthYear = full.birthday.year;
         }
         if (full.stories != null) {
             for (TL_stories.StoryItem story : full.stories.stories) {
@@ -441,12 +460,22 @@ public final class CloseWatch {
         if (entry != null && entry.shown != null) {
             state.shown = entry.shown;
             state.news = book.items(personId, entry.shown.current, now);
-            Calendar calendar = Calendar.getInstance();
-            int days = CloseBook.daysUntilBirthday(entry.shown.current.birthDay, entry.shown.current.birthMonth,
-                    calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH));
-            state.birthdayIn = days <= 7 ? days : -1;
         }
+        // dates written down here are known without reading the person
+        state.coming = book.coming(personId, current(account, personId), today(), CloseBook.REMIND_DAYS[0]);
         return state;
+    }
+
+    /** What the person showed at the last look, null before the first one. */
+    public static CloseBook.Current current(int account, long personId) {
+        Seen entry = seen.get(key(account, personId));
+        return entry != null && entry.shown != null ? entry.shown.current : null;
+    }
+
+    /** The person's profile as last read, null before the first look. */
+    public static Shown shown(int account, long personId) {
+        Seen entry = seen.get(key(account, personId));
+        return entry != null ? entry.shown : null;
     }
 
     public static void markSeen(int account, long personId) {
@@ -478,8 +507,10 @@ public final class CloseWatch {
     /** Signing out removes the list and the diary from the device. */
     public static void onLogout(int account) {
         if (ForkAccounts.userId(account) != 0) {
+            org.telegram.fork.tools.TakeoutExport.onLogout(account);
             CloseNotifier.cancelAll(account);
             book(account).clearAll();
+            ForkStore.get().put("album." + ForkAccounts.userId(account), null);
         }
     }
 }

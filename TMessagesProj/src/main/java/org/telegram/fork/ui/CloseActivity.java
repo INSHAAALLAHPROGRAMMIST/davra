@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.fork.PinGate;
 import org.telegram.fork.close.CloseBook;
+import org.telegram.fork.close.CloseText;
 import org.telegram.fork.close.CloseWatch;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -48,12 +49,17 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
     private static final int ID_UNLOCK = 2;
     private static final int ID_NOTIFY = 3;
     private static final int ID_CHECK = 4;
+    private static final int ID_MEMORIES = 5;
+    private static final int ID_ALBUM = 6;
+    private static final int ID_BACKUP = 7;
     /** Row ids are {@code (person index + 1) * 100 + what the row does}. */
     private static final int SEEN = 3;
     private static final int MORE = 4;
-    private static final int PROFILE = 10;
     private static final int CHAT = 20;
     private static final int DIARY = 30;
+    private static final int DATE = 80;
+    /** Row ids leave room for this many dates of one person. */
+    private static final int MAX_DATE_ROWS = 20;
 
     private final boolean inTabs;
     private final List<Long> shown = new ArrayList<>();
@@ -207,7 +213,7 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         for (int i = 0; i < shown.size(); i++) {
             CloseWatch.State state = CloseWatch.state(currentAccount, shown.get(i));
             int base = (i + 1) * 100;
-            if (state.needsAttention() || state.birthdayIn > 0 || book.gloomy(state.id)) {
+            if (state.needsAttention() || !state.coming.isEmpty() || book.gloomy(state.id)) {
                 person(items, book, base, state);
             } else {
                 CharSequence note = state.refused ? getString(R.string.ForkCloseNotAllowed)
@@ -225,11 +231,16 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
                     shown.size(), CloseBook.MAX_PEOPLE)).accent());
         }
         items.add(UItem.asShadow(getString(R.string.ForkCloseInfo)));
+        items.add(UItem.asButton(ID_MEMORIES, getString(R.string.ForkMemories)));
+        items.add(UItem.asButton(ID_ALBUM, getString(R.string.ForkAlbum)));
+        items.add(UItem.asShadow(null));
         if (!shown.isEmpty()) {
             items.add(UItem.asButton(ID_NOTIFY, getString(R.string.ForkCloseNotifySettings),
                     getString(book.notifies() ? R.string.ForkCloseOn : R.string.ForkCloseOff)));
-            items.add(UItem.asShadow(null));
         }
+        // also with an empty list: that is when a copy is restored
+        items.add(UItem.asButton(ID_BACKUP, getString(R.string.ForkCloseBackup)));
+        items.add(UItem.asShadow(null));
     }
 
     private static String name(CloseWatch.State state) {
@@ -238,7 +249,7 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
 
     private void person(ArrayList<UItem> items, CloseBook book, int base, CloseWatch.State state) {
         items.add(UItem.asHeader(name(state)));
-        int profile = base + PROFILE, chat = base + CHAT, diary = base + DIARY;
+        int chat = base + CHAT, diary = base + DIARY;
         if (state.unread > 0) {
             items.add(UItem.asButton(chat++, LocaleController.formatString(R.string.ForkCloseUnread, state.unread)));
         } else if (state.unanswered) {
@@ -247,10 +258,8 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
         for (CloseBook.Item news : state.news) {
             items.add(UItem.asCustom(newsCell(state, news), LayoutHelper.WRAP_CONTENT));
         }
-        if (state.birthdayIn == 0) {
-            items.add(UItem.asButton(chat++, getString(R.string.ForkCloseBirthdayToday)));
-        } else if (state.birthdayIn > 0) {
-            items.add(UItem.asButton(profile++, LocaleController.formatString(R.string.ForkCloseBirthday, state.birthdayIn)));
+        for (int i = 0; i < state.coming.size() && i < MAX_DATE_ROWS; i++) {
+            items.add(UItem.asButton(base + DATE + i, CloseText.coming(state.coming.get(i))));
         }
         if (state.silentDays > 0) {
             items.add(UItem.asButton(chat++, LocaleController.formatString(R.string.ForkCloseSilent, state.silentDays)));
@@ -322,6 +331,18 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
             presentFragment(new CloseNotifyActivity());
             return;
         }
+        if (item.id == ID_MEMORIES) {
+            presentFragment(new MemoriesActivity(getUserConfig().getClientUserId()));
+            return;
+        }
+        if (item.id == ID_ALBUM) {
+            presentFragment(new AlbumActivity());
+            return;
+        }
+        if (item.id == ID_BACKUP) {
+            presentFragment(new CloseBackupActivity());
+            return;
+        }
         int index = item.id / 100 - 1;
         if (index < 0 || index >= shown.size()) {
             return;
@@ -333,6 +354,11 @@ public class CloseActivity extends ForkFragment implements NotificationCenter.No
             refresh();
         } else if (what == MORE) {
             presentFragment(new ClosePersonActivity(personId));
+        } else if (what >= DATE) {
+            List<CloseBook.Coming> coming = CloseWatch.state(currentAccount, personId).coming;
+            if (what - DATE < coming.size()) {
+                CloseGreeting.show(this, personId, coming.get(what - DATE));
+            }
         } else if (what >= DIARY) {
             presentFragment(new CloseDiaryActivity(personId));
         } else {
