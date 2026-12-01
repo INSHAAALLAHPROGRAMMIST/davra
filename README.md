@@ -1,6 +1,6 @@
 # Davra
 
-**Davra — Telegram API asosidagi norasmiy Android ilovasi.** Telegram kompaniyasi uni yaratmagan va qöllab-quvvatlamaydi. Asos: [Telegram for Android](https://github.com/DrKLO/Telegram) 13.3.1. Litsenziya: [GPL-2.0](LICENSE).
+**Davra — Telegram API asosidagi norasmiy Android ilovasi.** Telegram kompaniyasi uni yaratmagan va qöllab-quvvatlamaydi. Asos: [Telegram for Android](https://github.com/DrKLO/Telegram) 13.4.0. Litsenziya: [GPL-2.0](LICENSE).
 
 *Davra is an unofficial Android client built on the Telegram API. It is not made or endorsed by Telegram.*
 
