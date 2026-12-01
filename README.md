@@ -1,6 +1,6 @@
 # Davra
 
-**Davra — Telegram API asosidagi norasmiy Android ilovasi.** Telegram kompaniyasi uni yaratmagan va qöllab-quvvatlamaydi. Asos: [Telegram for Android](https://github.com/DrKLO/Telegram) 13.4.0. Litsenziya: [GPL-2.0](LICENSE).
+**Davra — Telegram API asosidagi norasmiy Android ilovasi.** Telegram kompaniyasi uni yaratmagan va qöllab-quvvatlamaydi. Asos: [Telegram for Android](https://github.com/TelegramMessenger/Telegram-Android) 13.4.0. Litsenziya: [GPL-2.0](LICENSE).
 
 *Davra is an unofficial Android client built on the Telegram API. It is not made or endorsed by Telegram.*
 
@@ -10,10 +10,19 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
 
 ## Farqlari
 
-- **Yaqinlarim:** pastki menyudagi PIN ortidagi bölim. Özingiz tanlagan insonlarning hozir körsatayotgan yangiliklari (nima va qaçon), şular haqida bildirişnoma, javobsiz xabar va tuğilgan kun eslatmasi, şaxsiy daftar. Faqat sizni kontaktiga saqlagan yoki sizga yozgan inson uçun; öçirilgan yoki yaşirilgan narsalar kuzatilmaydi.
+- **Yaqinlarim:** pastki menyudagi PIN ortidagi bölim. Özingiz tanlagan insonlarning hozir körsatayotgan yangiliklari (nima va qaçon), şular haqida bildirişnoma, javobsiz xabar, şaxsiy daftar. Faqat sizni kontaktiga saqlagan yoki sizga yozgan inson uçun; öçirilgan yoki yaşirilgan narsalar kuzatilmaydi.
+  - **Muhim sanalar:** Telegramda tuğilgan kunini yozmagan yaqin uçun sanani özingiz qöşasiz; u faqat telefonda turadi. Töy kuni kabi yillik sanalar ham böladi; 7, 3, 1 kun oldin va şu kuni eslatma keladi.
+  - **Tabrik:** sana kelganda çatni oçiş yoki özingiz yozgan xabarni şu kunning ertalabiga rejalaştiriş. Ommaviy yuboriş yöq.
+  - **Haftalik xulosa:** yaqin sanalar, uzoq yozişilmaganlar va javobingizni kutayotganlar.
+  - **Bir yil oldin şu kuni** va **Oila albomi:** öz çatlaringiz va tanlagan guruhlaringiz rasmlari, hammasi telefonda.
+  - **Zaxira nusxa:** yaqinlar röyxati, qaydlar va sanalar parolli faylga saqlanadi va tiklanadi.
 - **Toza kontent:** GIF va tavsiya stikerlarsiz rejim, begonalardan kelgan stiker va GIF bosilguniça yopiq.
 - 7 tagaça akkaunt: bitta qatorda, öz tartibingizda, guruhlaş va PIN bilan yaşiriş.
+- **Asboblar** (Sozlamalar → Qöşimça imkoniyatlar): yuborgan fayllaringiz qidiruvi va Telegramning [takeout API](https://core.telegram.org/api/takeout)si orqali öz ma’lumotlaringiz zaxirasi (kontaktlar, tark etilgan kanallar, çat matni). Nusxalaşni taqiqlaydigan çatlar va öz-özidan öçadigan xabarlar kiritilmaydi.
 - Ixçam sozlamalar, özbek tili yangi alifboda, öz belgilari.
+- Davra özi hech qanday tashqi AI xizmatiga ma’lumot yubormaydi.
+
+> **Holat:** yangi imkoniyatlar (sanalar, albom, zaxira, asboblar) endi yiğilgan, lekin telefonlarda hali keng sinalmagan.
 
 ## Qoidalar
 
