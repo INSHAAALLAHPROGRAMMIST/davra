@@ -4,6 +4,8 @@
 
 *Davra is an unofficial Android client built on the Telegram API. It is not made or endorsed by Telegram.*
 
+[Maqsad](#maqsad) · [Farqlari](#farqlari) · [Qoidalar](#qoidalar) · [Yiğiş](#yiğiş) · [Litsenziya](#litsenziya) · [Asl loyiha](#asl-loyiha-telegram-for-android)
+
 ## Maqsad
 
 Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam beradigan, ixçam va özbek alifbosiga moslangan ilova.
@@ -30,13 +32,17 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
 
 ## Yiğiş
 
-[.github/fork/README.md](.github/fork/README.md)
+Imzolangan APK `fork build` workflow'i bilan qölda yiğiladi. Buning uçun öz `api_id`, imzo kaliti va Firebase fayli kerak. Qadamlar: [.github/fork/README.md](.github/fork/README.md).
+
+## Litsenziya
+
+[GPL-2.0](LICENSE), asl Telegram for Android loyihasidagi kabi. Davradagi özgarişlar şu litsenziya ostida oçiq.
 
 ---
 
-Quyida asl loyihaning tavsifi.
+## Asl loyiha: Telegram for Android
 
-## Telegram messenger for Android
+Quyida asl loyihaning tavsifi, özgartirilmagan holda.
 
 [Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
 This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
