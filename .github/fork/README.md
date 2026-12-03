@@ -15,7 +15,7 @@ Qiymatlarni özingiz kiritasiz. Ularni repoga ham, muhokamaga ham yozmang.
 | `GOOGLE_SERVICES_JSON` | Firebase'da şu paket nomi bilan oçilgan Android ilovaning fayli (toliq matni) |
 | `APK_PASSWORD` | tayyor APK arxivini oçiş paroli |
 
-Imzo kalitini yaratiş (JDK bor kompyuterda):
+Imzo kalitini tayyorlaş (JDK bor kompyuterda):
 
 ```bash
 keytool -genkeypair -keystore release.keystore -alias fork -keyalg RSA -keysize 4096 -validity 10000
