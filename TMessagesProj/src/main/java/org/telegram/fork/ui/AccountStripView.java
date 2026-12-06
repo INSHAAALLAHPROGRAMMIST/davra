@@ -31,13 +31,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The accounts as one centred row of pictures. Every account, the current one included, keeps its place, so that
- * accounts with the same picture can be told apart by where they are. A pencil above the row opens editing.
+ * The accounts as one compact row of pictures, as tall as a row of the settings list: the pictures start where the icons
+ * of the other rows do, the pencil that opens editing stands at the end of the same row. Every account, the current one
+ * included, keeps its place, so that accounts with the same picture can be told apart by where they are.
  */
 public class AccountStripView extends ViewGroup {
 
-    /** In dp. */
-    public static final int HEIGHT = 86;
+    /** In dp: about a row of the settings list. */
+    public static final int HEIGHT = 64;
 
     private final ImageView pencil;
     private final List<Face> faces = new ArrayList<>();
@@ -87,20 +88,21 @@ public class AccountStripView extends ViewGroup {
         return count;
     }
 
+    /** The pictures take the room left of the pencil. */
     private int cell(int width) {
-        int room = width - dp(16) - gaps() * dp(10);
-        return Math.min(dp(52), room / Math.max(1, faces.size()));
+        int room = width - dp(12) - dp(52) - gaps() * dp(10);
+        return Math.min(dp(50), room / Math.max(1, faces.size()));
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         int cell = cell(width);
-        pencil.measure(MeasureSpec.makeMeasureSpec(dp(32), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(32), MeasureSpec.EXACTLY));
+        pencil.measure(MeasureSpec.makeMeasureSpec(dp(44), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(dp(44), MeasureSpec.EXACTLY));
         for (Face face : faces) {
             face.measure(MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(dp(52), MeasureSpec.EXACTLY));
+                    MeasureSpec.makeMeasureSpec(dp(HEIGHT), MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(width, dp(HEIGHT));
     }
@@ -108,14 +110,15 @@ public class AccountStripView extends ViewGroup {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int width = r - l;
-        pencil.layout(width - dp(40), dp(2), width - dp(8), dp(34));
+        int height = b - t;
+        pencil.layout(width - dp(8) - dp(44), (height - dp(44)) / 2, width - dp(8), (height + dp(44)) / 2);
         int cell = cell(width);
-        int x = (width - faces.size() * cell - gaps() * dp(10)) / 2;
+        int x = dp(12);
         for (int i = 0; i < faces.size(); i++) {
             if (gapBefore.get(i)) {
                 x += dp(10);
             }
-            faces.get(i).layout(x, dp(30), x + cell, dp(82));
+            faces.get(i).layout(x, 0, x + cell, height);
             x += cell;
         }
     }

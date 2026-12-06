@@ -463,7 +463,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         versionView = new TextView(context);
         versionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         ThemeBind.textColor(versionView, Theme.key_windowBackgroundWhiteGrayText4, getResourceProvider());
-        versionView.setPadding(dp(21), dp(10), dp(21), dp(10));
+        // a roomy target: it is the way into the debug menu
+        versionView.setPadding(dp(21), dp(18), dp(21), dp(18));
+        versionView.setMinHeight(dp(64));
         versionView.setGravity(Gravity.CENTER);
         ThemeBind.selectorBackground(versionView, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
         versionView.setOnClickListener(v -> {
@@ -691,6 +693,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         if (avatarHideShown >= 0.5f) {
+            if (!listView.canScrollVertically(1)) {
+                // the list ends here and is too short to hide the avatar fully: scrolling back to show it would push the
+                // footer behind the tabs, so the avatar stays half hidden
+                return;
+            }
             listView.smoothScrollBy(0, (int) -(avatarShownY - avatarListY), CubicBezierInterpolator.EASE_OUT_QUINT);
         } else {
             listView.smoothScrollBy(0, (int) Math.ceil(avatarListY - avatarHiddenY), CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -1048,7 +1055,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                     break;
             }
-            return formatString(R.string.TelegramVersion, String.format(Locale.US, "v%s (%d)\n%s", pInfo.versionName, code, abi));
+            return formatString(R.string.ForkVersion, getString(R.string.ForkOwnVersion), pInfo.versionName, String.valueOf(code), abi);
         } catch (Exception e) {
             FileLog.e(e);
         }

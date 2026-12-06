@@ -5863,6 +5863,8 @@
     <string name="ForkExtras">Qöşimça imkoniyatlar</string>
     <string name="ForkAddPost">+ Post</string>
     <string name="ForkAccountsEdit">Akkauntlarni tahrirlaş</string>
+    <string name="ForkOwnVersion">0.1</string>
+    <string name="ForkVersion">Davra v%1$s\nTelegram %2$s (%3$s) asosida\n%4$s</string>
     <string name="ForkAccountsOrderHint">Tartibni özgartiriş uçun bosib turib sudrang. Çiqariş uçun akkauntni bosing.</string>
     <string name="ForkAccountRemove">Akkauntni çiqariş</string>
     <string name="ForkAccountRemoveInfo">%1$s şu telefondan çiqariladi. Uning bu yerdagi yaqinlar röyxati va daftari öçadi.</string>
