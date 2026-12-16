@@ -12,7 +12,7 @@ Qiymatlarni özingiz kiritasiz. Ularni repoga ham, muhokamaga ham yozmang.
 | `APP_PACKAGE` | öz paket nomingiz, masalan `uz.ism.chat` (`org.telegram` bilan boşlanmasin) |
 | `KEYSTORE_BASE64` | imzo kaliti fayli, base64 körinişida |
 | `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | kalit ma'lumotlari |
-| `GOOGLE_SERVICES_JSON` | Firebase'da şu paket nomi bilan oçilgan Android ilovaning fayli (toliq matni) |
+| `GOOGLE_SERVICES_JSON` | Firebase'da şu paket nomi bilan oçilgan Android ilovaning fayli (töliq matni) |
 | `APK_PASSWORD` | tayyor APK arxivini oçiş paroli |
 
 Imzo kalitini tayyorlaş (JDK bor kompyuterda):
@@ -33,4 +33,4 @@ körsatilişi kerak.
 
 ## Testlar
 
-`bash .github/fork/run_tests.sh` ilovaning Androidga boğliq bolmagan mantiğini JDK bilan tekşiradi.
+`bash .github/fork/run_tests.sh` ilovaning Androidga boğliq bölmagan mantiğini JDK bilan tekşiradi.

@@ -22,11 +22,11 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
 - 7 tagaça akkaunt: bitta qatorda, öz tartibingizda, guruhlaş va PIN bilan yaşiriş.
 - **Asboblar** (Sozlamalar → Qöşimça imkoniyatlar): yuborgan fayllaringiz qidiruvi va Telegramning [takeout API](https://core.telegram.org/api/takeout)si orqali öz ma’lumotlaringiz zaxirasi (kontaktlar, tark etilgan kanallar, çat matni). Nusxalaşni taqiqlaydigan çatlar va öz-özidan öçadigan xabarlar kiritilmaydi.
 - Ixçam sozlamalar, özbek tili yangi alifboda, öz belgilari.
-- Davra özi hech qanday tashqi AI xizmatiga ma’lumot yubormaydi.
+- Davra özi heç qanday taşqi AI xizmatiga ma’lumot yubormaydi.
 
 > **Holat:** yangi imkoniyatlar (sanalar, albom, zaxira, asboblar) endi yiğilgan, lekin telefonlarda hali keng sinalmagan.
 
-## Yuklab olış
+## Yuklab oliş
 
 [Releases](https://github.com/INSHAAALLAHPROGRAMMIST/davra/releases) sahifasidan `Davra-…-arm64-v8a.apk` faylini yuklang (64 bitli telefonlar, Android 6.0+). Hozirça sinov versiyasi.
 
