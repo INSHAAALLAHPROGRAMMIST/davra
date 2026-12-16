@@ -7,7 +7,7 @@
 ## Nima bor
 
 - «Yaqinlarim»: muhim sanalar, eslatmalar, oila albomi, «bir yil oldin şu kuni»
-- Toza kontent: GIF va tavsiya stikerlarisiz rejim
+- Toza kontent: GIF va stikerlar tavsiyasisiz rejim
 - 7 tagaça akkaunt, guruhlaş va PIN bilan yaşiriş
 - Yuborgan fayllar qidiruvi va öz maʼlumotlaringiz zaxirasi
 

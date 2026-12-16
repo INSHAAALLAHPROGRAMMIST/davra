@@ -5858,7 +5858,7 @@
     <string name="ForkKeepOneVisible">Kamida bitta akkaunt körinib turişi kerak</string>
     <string name="ForkCannotAddNumber">Bu raqamni qöşib bölmaydi.</string>
     <string name="ForkClean">Toza kontent</string>
-    <string name="ForkCleanInfo">GIF va tavsiya stikerlarsiz; begonalardan kelgani bosilguniça yopiq</string>
+    <string name="ForkCleanInfo">GIF va stikerlar tavsiyasisiz; begonalardan kelgani bosilguniça yopiq</string>
     <string name="ForkCleanSticker">Stiker · bosing</string>
     <string name="ForkExtras">Qöşimça imkoniyatlar</string>
     <string name="ForkAddPost">+ Post</string>

@@ -18,7 +18,7 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
   - **Haftalik xulosa:** yaqin sanalar, uzoq yozişilmaganlar va javobingizni kutayotganlar.
   - **Bir yil oldin şu kuni** va **Oila albomi:** öz çatlaringiz va tanlagan guruhlaringiz rasmlari, hammasi telefonda.
   - **Zaxira nusxa:** yaqinlar röyxati, qaydlar va sanalar parolli faylga saqlanadi va tiklanadi.
-- **Toza kontent:** GIF va tavsiya stikerlarsiz rejim, begonalardan kelgan stiker va GIF bosilguniça yopiq.
+- **Toza kontent:** GIF va stikerlar tavsiyasisiz rejim, begonalardan kelgan stiker va GIF bosilguniça yopiq.
 - 7 tagaça akkaunt: bitta qatorda, öz tartibingizda, guruhlaş va PIN bilan yaşiriş.
 - **Asboblar** (Sozlamalar → Qöşimça imkoniyatlar): yuborgan fayllaringiz qidiruvi va Telegramning [takeout API](https://core.telegram.org/api/takeout)si orqali öz ma’lumotlaringiz zaxirasi (kontaktlar, tark etilgan kanallar, çat matni). Nusxalaşni taqiqlaydigan çatlar va öz-özidan öçadigan xabarlar kiritilmaydi.
 - Ixçam sozlamalar, özbek tili yangi alifboda, öz belgilari.
