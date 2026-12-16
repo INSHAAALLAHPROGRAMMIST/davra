@@ -26,6 +26,10 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
 
 > **Holat:** yangi imkoniyatlar (sanalar, albom, zaxira, asboblar) endi yiğilgan, lekin telefonlarda hali keng sinalmagan.
 
+## Yuklab olış
+
+[Releases](https://github.com/INSHAAALLAHPROGRAMMIST/davra/releases) sahifasidan `Davra-…-arm64-v8a.apk` faylini yuklang (64 bitli telefonlar, Android 6.0+). Hozirça sinov versiyasi.
+
 ## Qoidalar
 
 [Telegram API shartlari](https://core.telegram.org/api/terms)ga rioya qilişga harakat qilingan: öz `api_id`, öz nom va belgi, homiylik xabarlari özgartirilmagan. Yiğuvçi har kim [öz `api_id`](https://core.telegram.org/api/obtaining_api_id) ni olişi şart.

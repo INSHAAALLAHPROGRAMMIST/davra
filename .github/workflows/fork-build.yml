@@ -3,6 +3,11 @@ name: fork build
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag such as v0.1. Empty: build the encrypted artifact only.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,6 +29,8 @@ jobs:
     needs: logic-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    permissions:
+      contents: write
     steps:
       - name: Free disk space
         run: |
@@ -75,6 +82,7 @@ jobs:
 
       # an artifact of a public repository can be downloaded by others, and the APK contains the api_id
       - name: Encrypt the APK
+        if: inputs.release_tag == ''
         env:
           APK_PASSWORD: ${{ secrets.APK_PASSWORD }}
         run: |
@@ -82,7 +90,29 @@ jobs:
           7z a -p"$APK_PASSWORD" -mhe=on app.7z TMessagesProj_App/build/outputs/apk/afat/release/app.apk > /dev/null
 
       - uses: actions/upload-artifact@v4
+        if: inputs.release_tag == ''
         with:
           name: app-encrypted
           path: app.7z
           retention-days: 7
+
+      # publishes the signed APK as a pre-release, so nobody has to move it by hand
+      - name: Release
+        if: inputs.release_tag != ''
+        env:
+          TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "release_tag must look like v0.1"; exit 1; }
+          apk=TMessagesProj_App/build/outputs/apk/afat/release/app.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -E 'certificate (DN|SHA-256)'
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -E "^(package|sdkVersion|minSdkVersion|native-code)" <<< "$badging"
+          grep -q "^package: name='uz.davra.chat'" <<< "$badging" || { echo "unexpected package name"; exit 1; }
+          name="Davra-${TAG#v}-arm64-v8a.apk"
+          mkdir release
+          cp "$apk" "release/$name"
+          (cd release && sha256sum "$name" > "$name.sha256")
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease \
+            --title "Davra ${TAG#v}" --notes-file .github/fork/RELEASE_NOTES.md
