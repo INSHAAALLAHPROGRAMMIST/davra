@@ -2,7 +2,11 @@
 
 ## Yuklab oliş
 
-`Davra-0.1-arm64-v8a.apk` — 64 bitli telefonlar uçun (2017-yildan keyingi telefonlarning köpçiligi), Android 6.0 va undan yangi. Örnatişda Android «nomaʼlum manbadan örnatiş»ga ruxsat söraşi mumkin. Yonidagi `.sha256` fayli bilan butunligini tekşirsa böladi.
+`Davra-0.2-arm64-v8a.apk` — 64 bitli telefonlar uçun (2017-yildan keyingi telefonlarning köpçiligi), Android 6.0 va undan yangi. Örnatişda Android «nomaʼlum manbadan örnatiş»ga ruxsat söraşi mumkin. Yonidagi `.sha256` fayli bilan butunligini tekşirsa böladi.
+
+## Yangi (0.2)
+
+- APK qalqoni: çatdagi APK örnatilişidan oldin Davra uning ruxsatlari va yuboruvçisini körsatib ogohlantiradi. Faqat Davrada oçilgan fayllarga ta’sir qiladi. Sozlamalar → Qöşimça imkoniyatlar.
 
 ## Nima bor
 
