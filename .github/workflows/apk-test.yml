@@ -44,4 +44,7 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          script: ./gradlew -p .github/fork/apktest connectedDebugAndroidTest --no-daemon --stacktrace
+          script: |
+            ./gradlew -p .github/fork/apktest connectedDebugAndroidTest --no-daemon --stacktrace
+            # a crashed test process still ends in "BUILD SUCCESSFUL": both tests must be in the report
+            grep -h 'tests="2" failures="0" errors="0" skipped="0"' .github/fork/apktest/build/outputs/androidTest-results/connected/debug/*.xml
