@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application' version '9.5.2'
+}
+
+// The classes under test are the application's own files, copied here by the workflow (see apk-test.yml).
+android {
+    namespace 'uz.davra.apktest'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'uz.davra.apktest'
+        minSdk 23
+        targetSdk 36
+        versionCode 7
+        versionName '1.2.3'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'junit:junit:4.13.2'
+}

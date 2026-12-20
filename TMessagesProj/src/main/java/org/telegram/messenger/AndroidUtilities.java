@@ -4291,6 +4291,10 @@ public class AndroidUtilities {
     }
 
     public static void openDocument(MessageObject message, Activity activity, BaseFragment parentFragment) {
+        openDocument(message, activity, parentFragment, false);
+    }
+
+    private static void openDocument(MessageObject message, Activity activity, BaseFragment parentFragment, boolean shieldPassed) {
         if (message == null) {
             return;
         }
@@ -4339,6 +4343,11 @@ public class AndroidUtilities {
                             }
                         }
                     }
+                    if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, realMimeType, message, activity,
+                            parentFragment != null ? parentFragment.getResourceProvider() : null,
+                            () -> openDocument(message, activity, parentFragment, true))) {
+                        return;
+                    }
                     if (Build.VERSION.SDK_INT >= 24) {
                         intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), realMimeType != null ? realMimeType : "text/plain");
                     } else {
@@ -4381,6 +4390,10 @@ public class AndroidUtilities {
     }
 
     public static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
+        return openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, null, false);
+    }
+
+    private static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict, MessageObject message, boolean shieldPassed) {
         if (f != null && f.exists()) {
             String realMimeType = null;
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -4400,8 +4413,15 @@ public class AndroidUtilities {
                     }
                 }
             }
+            if (restrict && "application/vnd.android.package-archive".equals(realMimeType)) {
+                return true;
+            }
+            // before the permission to install is asked for: nobody should allow it for a file they will refuse
+            if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, realMimeType, message, activity, resourcesProvider,
+                    () -> openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, message, true))) {
+                return true;
+            }
             if (realMimeType != null && realMimeType.equals("application/vnd.android.package-archive")) {
-                if (restrict) return true;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ApplicationLoader.applicationContext.getPackageManager().canRequestPackageInstalls()) {
                     AlertsCreator.createApkRestrictedDialog(activity, resourcesProvider).show();
                     return true;
@@ -4440,7 +4460,7 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
-        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict);
+        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict, message, false);
     }
 
     public static boolean openForView(TLRPC.Document document, boolean forceCache, Activity activity) {
@@ -4546,6 +4566,10 @@ public class AndroidUtilities {
     }
 
     public static boolean openForView(TLObject media, Activity activity) {
+        return openForView(media, activity, false);
+    }
+
+    private static boolean openForView(TLObject media, Activity activity, boolean shieldPassed) {
         if (media == null || activity == null) {
             return false;
         }
@@ -4568,6 +4592,10 @@ public class AndroidUtilities {
                         realMimeType = null;
                     }
                 }
+            }
+            if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, realMimeType, null, activity, null,
+                    () -> openForView(media, activity, true))) {
+                return true;
             }
             if (Build.VERSION.SDK_INT >= 24) {
                 intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), realMimeType != null ? realMimeType : "text/plain");

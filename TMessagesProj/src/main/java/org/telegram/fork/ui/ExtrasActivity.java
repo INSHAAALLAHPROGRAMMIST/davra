@@ -4,6 +4,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.view.View;
 
+import org.telegram.fork.ApkShield;
 import org.telegram.fork.PinGate;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.tl.TL_stars;
@@ -26,6 +27,7 @@ public class ExtrasActivity extends ForkFragment {
     private static final int ID_BUSINESS = 3;
     private static final int ID_SENT = 4;
     private static final int ID_EXPORT = 5;
+    private static final int ID_APK = 6;
 
     @Override
     protected CharSequence getTitle() {
@@ -49,6 +51,8 @@ public class ExtrasActivity extends ForkFragment {
             items.add(UItem.asButton(ID_BUSINESS, R.drawable.settings_business, getString(R.string.TelegramBusiness)));
         }
         items.add(UItem.asShadow(null));
+        items.add(UItem.asCheck(ID_APK, getString(R.string.ForkApk)).setChecked(ApkShield.isOn()));
+        items.add(UItem.asShadow(getString(R.string.ForkApkInfo)));
         items.add(UItem.asHeader(getString(R.string.ForkTools)));
         items.add(UItem.asButton(ID_SENT, R.drawable.msg_search, getString(R.string.ForkSent)));
         items.add(UItem.asButton(ID_EXPORT, R.drawable.msg_download, getString(R.string.ForkExport)));
@@ -65,6 +69,9 @@ public class ExtrasActivity extends ForkFragment {
             presentFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
         } else if (item.id == ID_SENT) {
             presentFragment(new SentMediaActivity());
+        } else if (item.id == ID_APK) {
+            ApkShield.setOn(!ApkShield.isOn());
+            refresh();
         } else if (item.id == ID_EXPORT) {
             // the export holds the chats, so it stands behind the PIN
             PinGate.enter(this, () -> presentFragment(new TakeoutActivity()));

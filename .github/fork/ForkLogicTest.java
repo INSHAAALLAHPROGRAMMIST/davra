@@ -1,5 +1,6 @@
 import org.telegram.fork.AccountBook;
 import org.telegram.fork.AccountOrder;
+import org.telegram.fork.ApkGuard;
 import org.telegram.fork.CleanPolicy;
 import org.telegram.fork.KeyValue;
 import org.telegram.fork.PinVault;
@@ -58,6 +59,7 @@ public class ForkLogicTest {
         exportText();
         accountOrder();
         cleanContent();
+        apkShield();
         System.out.println("fork logic: " + checks + " checks passed");
     }
 
@@ -497,4 +499,51 @@ public class ForkLogicTest {
         check(CleanPolicy.covers(false, true, true, 0), "a channel");
     }
 
+    private static void apkShield() {
+        Memory store = new Memory();
+        ApkGuard guard = new ApkGuard(store);
+        check(guard.isOn(), "on at first");
+        guard.setOn(false);
+        check(!new ApkGuard(store).isOn(), "stays off: files open as before");
+        guard.setOn(true);
+        check(guard.isOn() && store.map.isEmpty(), "on again");
+
+        check(apk(ApkGuard.MIME, "photo"), "by type");
+        check(apk(null, "Sud chaqiruvi.APK"), "by name, any case");
+        check(apk("image/jpeg", "rasm.jpg.apk"), "double extension");
+        check(apk(null, "taklifnoma.apk "), "trailing space");
+        check(apk(null, "taklifnoma.a\u200Bpk"), "invisible character inside");
+        check(!apk("application/pdf", "hujjat.pdf"), "a document");
+        check(!apk(null, "apk"), "no extension");
+        check(!apk(null, null), "nothing known");
+
+        check(ApkGuard.sender(false, false, false, false, 0) == ApkGuard.Sender.STRANGER, "stranger");
+        check(ApkGuard.sender(false, false, true, false, 0) == ApkGuard.Sender.KNOWN, "contact");
+        check(ApkGuard.sender(false, false, true, true, 0) == ApkGuard.Sender.CROWD, "channel");
+        check(ApkGuard.sender(false, false, true, false, CleanPolicy.LARGE_GROUP + 1) == ApkGuard.Sender.CROWD, "large group");
+        check(ApkGuard.sender(false, false, true, false, CleanPolicy.LARGE_GROUP) == ApkGuard.Sender.KNOWN, "small group");
+        check(ApkGuard.sender(true, false, false, false, 0) == ApkGuard.Sender.OWN, "own file");
+        check(ApkGuard.sender(true, true, false, false, 0) == ApkGuard.Sender.UNKNOWN, "forwarded to Saved Messages");
+
+        List<String> none = Arrays.asList();
+        check(ApkGuard.risks(Arrays.asList("android.permission.INTERNET"), none).isEmpty(), "harmless");
+        check(ApkGuard.risks(Arrays.asList("android.permission.RECEIVE_SMS"), none)
+                .equals(EnumSet.of(ApkGuard.Risk.SMS)), "SMS");
+        check(ApkGuard.risks(none, Arrays.asList("android.permission.BIND_ACCESSIBILITY_SERVICE",
+                        "android.permission.BIND_DEVICE_ADMIN", "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"))
+                .equals(EnumSet.of(ApkGuard.Risk.ACCESSIBILITY, ApkGuard.Risk.ADMIN, ApkGuard.Risk.NOTIFICATIONS)), "services");
+        check(ApkGuard.risks(Arrays.asList("android.permission.SYSTEM_ALERT_WINDOW", "android.permission.CALL_PHONE",
+                        "android.permission.READ_CONTACTS", "android.permission.REQUEST_INSTALL_PACKAGES", "uz.x.READ_SMS"), none)
+                .equals(EnumSet.of(ApkGuard.Risk.OVERLAY, ApkGuard.Risk.CALLS, ApkGuard.Risk.CONTACTS, ApkGuard.Risk.INSTALL)), "others");
+
+        check(ApkGuard.clean("a\u202Egpj.apk", 80).equals("agpj.apk"), "no right-to-left override");
+        check(ApkGuard.clean("a\nb", 80).equals("a b"), "one line");
+        check(ApkGuard.clean(null, 80).equals(""), "no name");
+        String cut = ApkGuard.clean("aaaaaaaaaaaaaaaaaaaaaaaaa.apk", 12);
+        check(cut.length() == 12 && cut.endsWith(".apk"), "a long name keeps its extension");
+    }
+
+    private static boolean apk(String type, String name) {
+        return ApkGuard.isApk(new String[]{type}, new String[]{name});
+    }
 }

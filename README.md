@@ -21,6 +21,7 @@ Davra — yaqinlar yiğilgan joy. Mehr-oqibat va silai rahmni asraşga yordam be
   - **Bir yil oldin şu kuni** va **Oila albomi:** öz çatlaringiz va tanlagan guruhlaringiz rasmlari, hammasi telefonda.
   - **Zaxira nusxa:** yaqinlar röyxati, qaydlar va sanalar parolli faylga saqlanadi va tiklanadi.
 - **Toza kontent:** GIF va stikerlar tavsiyasisiz rejim, begonalardan kelgan stiker va GIF bosilguniça yopiq.
+- **APK qalqoni:** çatdagi APK fayl tizim örnatuvçisiga berilişidan oldin yuboruvçi, ilova nomi, paketi, imzosi va xavfli ruxsatlari körsatiladi. Tahlil telefonning özida. Sozlamalar → Qöşimça imkoniyatlar orqali öçiriladi. Faqat Davrada oçilgan fayllarga ta’sir qiladi: fayl saqlanib, boşqa ilovadan oçilsa, qalqon işlamaydi.
 - 7 tagaça akkaunt: bitta qatorda, öz tartibingizda, guruhlaş va PIN bilan yaşiriş.
 - **Asboblar** (Sozlamalar → Qöşimça imkoniyatlar): yuborgan fayllaringiz qidiruvi va Telegramning [takeout API](https://core.telegram.org/api/takeout)si orqali öz ma’lumotlaringiz zaxirasi (kontaktlar, tark etilgan kanallar, çat matni). Nusxalaşni taqiqlaydigan çatlar va öz-özidan öçadigan xabarlar kiritilmaydi.
 - Ixçam sozlamalar, özbek tili yangi alifboda, öz belgilari.
