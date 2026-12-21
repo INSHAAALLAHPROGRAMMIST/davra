@@ -541,6 +541,21 @@ public class ForkLogicTest {
         check(ApkGuard.clean(null, 80).equals(""), "no name");
         String cut = ApkGuard.clean("aaaaaaaaaaaaaaaaaaaaaaaaa.apk", 12);
         check(cut.length() == 12 && cut.endsWith(".apk"), "a long name keeps its extension");
+
+        check(ApkGuard.displayName(80, "TozaTel-sinov-SMS.apk", "2_5280691161202211151.apk")
+                .equals("TozaTel-sinov-SMS.apk"), "the name in the chat, not the one in the cache");
+        check(ApkGuard.displayName(80, null, "2_1.apk").equals("2_1.apk"), "no name in the chat");
+        check(ApkGuard.displayName(80, "\u202E\u200B  ", "2_1.apk").equals("2_1.apk"), "a name of invisible characters");
+        check(ApkGuard.clean("rasm.jpg          \u00A0\u3164\u2800      .apk", 80).equals("rasm.jpg .apk"), "a run of blanks");
+        check(ApkGuard.clean("a\u0301\u0301\u0301\u0301\u0301.apk", 80).equals("a\u0301\u0301.apk"), "stacked marks");
+        String many = ApkGuard.clean("hujjat.pdf.mp4.jpg." + new String(new char[200]).replace('\0', 'x') + ".apk", 80);
+        check(many.length() == 80 && many.startsWith("hujjat.pdf.mp4.jpg.") && many.endsWith(".apk"), "many extensions");
+        String emoji = ApkGuard.clean("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00.apk", 8);
+        for (int i = 0; i < emoji.length(); i++) {
+            int c = emoji.codePointAt(i);
+            check(c < 0xD800 || c > 0xDFFF, "no half characters");
+            i += Character.charCount(c) - 1;
+        }
     }
 
     private static boolean apk(String type, String name) {

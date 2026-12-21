@@ -4343,7 +4343,7 @@ public class AndroidUtilities {
                             }
                         }
                     }
-                    if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, realMimeType, message, activity,
+                    if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, null, realMimeType, message, activity,
                             parentFragment != null ? parentFragment.getResourceProvider() : null,
                             () -> openDocument(message, activity, parentFragment, true))) {
                         return;
@@ -4390,10 +4390,15 @@ public class AndroidUtilities {
     }
 
     public static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
-        return openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, null, false);
+        return openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, (String) null);
     }
 
-    private static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict, MessageObject message, boolean shieldPassed) {
+    /** @param originalName the name the sender gave, when the file is opened under an internal one */
+    public static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict, String originalName) {
+        return openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, originalName, null, false);
+    }
+
+    private static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict, String originalName, MessageObject message, boolean shieldPassed) {
         if (f != null && f.exists()) {
             String realMimeType = null;
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -4417,8 +4422,8 @@ public class AndroidUtilities {
                 return true;
             }
             // before the permission to install is asked for: nobody should allow it for a file they will refuse
-            if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, realMimeType, message, activity, resourcesProvider,
-                    () -> openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, message, true))) {
+            if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, originalName, realMimeType, message, activity, resourcesProvider,
+                    () -> openForView(f, fileName, mimeType, activity, resourcesProvider, restrict, originalName, message, true))) {
                 return true;
             }
             if (realMimeType != null && realMimeType.equals("application/vnd.android.package-archive")) {
@@ -4460,13 +4465,13 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
-        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict, message, false);
+        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict, null, message, false);
     }
 
     public static boolean openForView(TLRPC.Document document, boolean forceCache, Activity activity) {
         String fileName = FileLoader.getAttachFileName(document);
         File f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(document, true);
-        return openForView(f, fileName, document.mime_type, activity, null, false);
+        return openForView(f, fileName, document.mime_type, activity, null, false, FileLoader.getDocumentFileName(document));
     }
 
     public static SpannableStringBuilder formatSpannableSimple(CharSequence format, CharSequence... cs) {
@@ -4593,7 +4598,8 @@ public class AndroidUtilities {
                     }
                 }
             }
-            if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, realMimeType, null, activity, null,
+            if (!shieldPassed && org.telegram.fork.ApkShield.intercept(f, fileName, media instanceof TLRPC.Document ? FileLoader.getDocumentFileName((TLRPC.Document) media) : null,
+                    realMimeType, null, activity, null,
                     () -> openForView(media, activity, true))) {
                 return true;
             }

@@ -11,6 +11,7 @@ import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -40,23 +41,28 @@ public final class ApkShield {
     }
 
     /**
-     * @param message the message the file belongs to, or null when the caller does not know it
+     * @param fileName     the name the file is opened under, often an internal one of the cache
+     * @param originalName the name the sender gave, when the caller knows it and has no message
+     * @param message      the message the file belongs to, or null when the caller does not know it
      * @param proceed opens the file as if there were no shield; run only after the user insists
      * @return true if the shield took over and the caller must not open the file
      */
-    public static boolean intercept(File file, String fileName, String mimeType, MessageObject message,
-                                    Activity activity, Theme.ResourcesProvider resourcesProvider, Runnable proceed) {
+    public static boolean intercept(File file, String fileName, String originalName, String mimeType,
+                                    MessageObject message, Activity activity, Theme.ResourcesProvider resourcesProvider, Runnable proceed) {
         if (file == null || activity == null || !isOn()) {
             return false;
         }
         TLRPC.Document document = message != null ? message.getDocument() : null;
         String[] types = {mimeType, document != null ? document.mime_type : null};
-        String[] names = {fileName, file.getName()};
+        if ((originalName == null || originalName.isEmpty()) && document != null) {
+            originalName = FileLoader.getDocumentFileName(document);
+        }
+        String[] names = {originalName, fileName, file.getName()};
         if (!ApkGuard.isApk(types, names)) {
             return false;
         }
 
-        String shownName = ApkGuard.clean(fileName != null && !fileName.isEmpty() ? fileName : file.getName(), NAME_LIMIT);
+        String shownName = ApkGuard.displayName(NAME_LIMIT, originalName, fileName, file.getName());
         String from = describeSender(message);
         AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
         boolean[] cancelled = {false};

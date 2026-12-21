@@ -10,6 +10,7 @@ public final class ApkGuard {
     public static final String MIME = "application/vnd.android.package-archive";
 
     private static final String KEY = "apk_shield";
+    private static final int MARK_LIMIT = 2;
 
     private final KeyValue store;
 
@@ -149,6 +150,8 @@ public final class ApkGuard {
             return "";
         }
         StringBuilder result = new StringBuilder();
+        int marks = 0;
+        boolean blank = false;
         for (int i = 0; i < text.length(); ) {
             int c = text.codePointAt(i);
             i += Character.charCount(c);
@@ -156,8 +159,23 @@ public final class ApkGuard {
             if (type == Character.FORMAT || type == Character.PRIVATE_USE || type == Character.UNASSIGNED) {
                 continue;
             }
-            if (Character.isISOControl(c) || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR) {
+            // marks stacked on one letter spill over the neighbouring lines
+            if (type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK) {
+                if (++marks > MARK_LIMIT) {
+                    continue;
+                }
+            } else {
+                marks = 0;
+            }
+            // a long run of blanks would push the real extension out of sight
+            if (Character.isISOControl(c) || Character.isWhitespace(c) || Character.isSpaceChar(c) || isBlankLetter(c)) {
+                if (blank) {
+                    continue;
+                }
+                blank = true;
                 c = ' ';
+            } else {
+                blank = false;
             }
             result.appendCodePoint(c);
         }
@@ -167,6 +185,30 @@ public final class ApkGuard {
         }
         // the end is kept: it holds the extension
         int head = limit / 2;
-        return value.substring(0, head) + "…" + value.substring(value.length() - (limit - head - 1));
+        int tail = value.length() - (limit - head - 1);
+        // a character of two halves is not cut in the middle
+        if (head > 0 && Character.isHighSurrogate(value.charAt(head - 1))) {
+            head--;
+        }
+        if (tail < value.length() && Character.isLowSurrogate(value.charAt(tail))) {
+            tail++;
+        }
+        return value.substring(0, head) + "…" + value.substring(tail);
+    }
+
+    /** Characters that are letters or symbols to Unicode and empty space on the screen. */
+    private static boolean isBlankLetter(int c) {
+        return c == 0x115F || c == 0x1160 || c == 0x3164 || c == 0xFFA0 || c == 0x2800;
+    }
+
+    /** The first of the names that has something to show, cleaned; the most trustworthy comes first. */
+    public static String displayName(int limit, String... names) {
+        for (String name : names) {
+            String shown = clean(name, limit);
+            if (!shown.isEmpty()) {
+                return shown;
+            }
+        }
+        return "";
     }
 }
